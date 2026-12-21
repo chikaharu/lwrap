@@ -1,0 +1,40 @@
+; roomtimer.tis -- the countdown of one lwrap_run, as a TIS edge.
+;
+; The edge: [ life-stream : count : fire ]. This ELF owns no
+; clock and watches no pid. Its world is its stdin:
+;   first an integer token -- the limit, in ticks;
+;   then one tick byte 'k' per 100 ms from the scope holder,
+;   for exactly as long as the run lives.
+; When the stream closes (EOF: the run died, the holder closed
+; the scope) the timer halts silently -- its lifetime was the
+; stream's lifetime. When the count reaches the limit it writes
+; one fire byte 'F' to stdout and halts.
+;
+; Lowered by hand to TIS: tisbin.pl already eats labels and
+; jumps, but coloncc does not yet lower control flow from .c3
+; (a gap recorded since 2026-11-03).
+%t1 = read_int
+store limit, %t1
+%t2 = const 0
+store count, %t2
+L1:
+%t3 = read_byte
+%t4 = const -1
+%t5 = cmp ==, %t3 ; %t4
+jnz %t5, L2
+%t6 = const 107
+%t7 = cmp ==, %t3 ; %t6
+jz %t7, L1
+%t8 = var count
+%t9 = const 1
+%t10 = add %t8 ; %t9
+store count, %t10
+%t11 = var limit
+%t12 = cmp >=, %t10 ; %t11
+jz %t12, L1
+%t13 = const 70
+write_byte %t13
+print_str "\n"
+halt
+L2:
+halt

@@ -45,7 +45,11 @@ EDGE_PHASES = {
     "chroot_rootfs":     100,   # chroot(rootfs)
     "chdir_work":        110,   # chdir(workdir)
     "pin_cpus":          115,   # sched_setaffinity from --cpus (optional edge)
+    "open_parking":      116,   # open the run's lifetime parking (holder only)
+    "spawn_timer":       117,   # fork + exec the parking's writer (holder only)
+    "spawn_cmd":         118,   # fork + setsid + exec the command (holder only)
     "exec_cmd":          120,   # execve(cmd) with /bin,/usr/bin search
+    "hold_scope":        120,   # terminal: block in wait4, load on flags (holder only)
 }
 
 REQUIRED_EDGES = ["exec_cmd"]
@@ -69,14 +73,22 @@ def validate(spec):
         if n not in EDGE_PHASES:
             fail("unknown edge %r (not in the edge catalogue)" % n)
         names.append(n)
-    for r in REQUIRED_EDGES:
-        if r not in names:
-            fail("required edge %r missing from spec" % r)
+    # Exactly one terminal edge, in last position: exec_cmd (the
+    # process becomes the command) or hold_scope (the process
+    # stays and holds a lifetime scope for two children).
+    terminal = names[-1]
+    if terminal not in ("exec_cmd", "hold_scope"):
+        fail("last edge must be a terminal edge "
+             "(exec_cmd or hold_scope)")
+    if "exec_cmd" in names and terminal != "exec_cmd":
+        fail("exec_cmd must be the last edge")
+    if terminal == "hold_scope":
+        for r in ("open_parking", "spawn_timer", "spawn_cmd"):
+            if r not in names:
+                fail("hold_scope requires edge %r" % r)
     phases = [EDGE_PHASES[n] for n in names]
     if phases != sorted(phases):
         fail("edges are not in phase order: %s" % ", ".join(names))
-    if names[-1] != "exec_cmd":
-        fail("exec_cmd must be the last edge")
     # dependency checks (the glue rules of the room)
     if "write_uid_map" in names and "unshare_user" not in names:
         fail("write_uid_map requires unshare_user before it")
@@ -599,6 +611,347 @@ static void step_exec_cmd(void){
     }
     eprint("lwrap: edge exec_cmd failed (command not found)\n");
     sc1(SYS_exit, 127);
+}
+"""
+
+C_STEP["open_parking"] = r"""
+/* ---- lifetime scope state --------------------------------------
+ * The scope is an event scope built from parkings: two small
+ * text ledgers inside the room under /park --
+ *   lifetime: token / limit / count / closed   (the timer's)
+ *   death:    token / pid / status             (the watcher's)
+ * Every event in the scope is a Store into one of them. The
+ * holder's only verb is the event Load: it waits (poll with
+ * no timeout -- a wait, not a look) on two fds, an inotify
+ * watch on /park (a Store's CLOSE_WRITE is what returns) and
+ * a signalfd for SIGCHLD; when the Load returns, the signal
+ * and its content arrive in the same act, because the next
+ * thing the holder does is load the parkings and branch on
+ * what it finds. wait4 survives only as reaping, and inside
+ * the watcher, where loading the command's death and parking
+ * it as a status is that child's whole work.
+ * The holder is invoked lwrap-style:  holder -- SECS TOKEN CMD...
+ * so g_cmd = { SECS, TOKEN, CMD... } after cmain's parsing.
+ * The limit is in the writer's ticks: 50 per second (the
+ * timer's cadence is 20 ms, the writer's own choice). */
+#define SYS_mkdir  83
+#define SYS_kill   62
+#define SYS_setsid 112
+#define SYS_poll   7
+#define SYS_sigmask 14
+#define SYS_sigfd  289
+#define SYS_inotify_init 294
+#define SYS_inotify_watch 254
+static const char *PARK_PATH = "/park/lifetime";
+static const char *DEATH_PATH = "/park/death";
+static i64 g_timer_pid, g_watch_pid;
+static i64 g_ifd, g_sfd;
+static char *scope_envp[] = {
+    "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+    "HOME=/root",
+    "TERM=xterm",
+    0
+};
+static char g_park[512];
+static long g_park_n;
+static int park_load(void){
+    i64 fd = sc2(SYS_open, (i64)PARK_PATH, 0 /*O_RDONLY*/);
+    if(fd < 0) return 0;
+    i64 n = sc3(SYS_read, fd, (i64)g_park, 511);
+    sc1(SYS_close, fd);
+    if(n < 0) return 0;
+    g_park[n] = 0; g_park_n = (long)n;
+    return 1;
+}
+static void park_store(void){
+    i64 fd = sc3(SYS_open, (i64)PARK_PATH,
+                 0x241 /*O_WRONLY|O_CREAT|O_TRUNC*/, 0644);
+    if(fd < 0) return;
+    sc3(SYS_write, fd, (i64)g_park, (i64)g_park_n);
+    sc1(SYS_close, fd);
+}
+static const char *park_field(const char *buf, const char *key){
+    const char *p = buf;
+    while(*p){
+        if(spfx(p, key)) return p + slen(key);
+        while(*p && *p != '\n') p++;
+        if(*p == '\n') p++;
+    }
+    return 0;
+}
+static int park_closed(void){
+    if(!park_load()) return 0;
+    const char *v = park_field(g_park, "closed=");
+    return v && *v == '1';
+}
+static void park_raise_closed(void){
+    if(!park_load()) return;
+    char *p = g_park;
+    while(*p){
+        if(spfx(p, "closed=")){ p[7] = '1'; park_store(); return; }
+        while(*p && *p != '\n') p++;
+        if(*p == '\n') p++;
+    }
+}
+static char g_death[256];
+static int death_load(void){
+    i64 fd = sc2(SYS_open, (i64)DEATH_PATH, 0 /*O_RDONLY*/);
+    if(fd < 0) return 0;
+    i64 n = sc3(SYS_read, fd, (i64)g_death, 255);
+    sc1(SYS_close, fd);
+    if(n < 0) return 0;
+    g_death[n] = 0;
+    const char *t = park_field(g_death, "token=");
+    if(!t) return 0;
+    const char *want = g_cmd[1];
+    u64 i = 0;
+    while(want[i]){ if(t[i] != want[i]) return 0; i++; }
+    return t[i] == '\n' || t[i] == 0;
+}
+static void death_park(i64 cpid, long status){
+    char pb[24], sb[24];
+    sitoa(pb, (long)cpid);
+    if(status >= 0) sitoa(sb, status); else sb[0] = 0;
+    char buf[256]; char *w = buf;
+    const char *s;
+    s = "token="; while(*s) *w++ = *s++;
+    s = g_cmd[1]; while(*s) *w++ = *s++;
+    *w++ = '\n';
+    s = "pid="; while(*s) *w++ = *s++;
+    s = pb; while(*s) *w++ = *s++;
+    *w++ = '\n';
+    s = "status="; while(*s) *w++ = *s++;
+    s = sb; while(*s) *w++ = *s++;
+    *w++ = '\n';
+    *w = 0;
+    i64 fd = sc3(SYS_open, (i64)DEATH_PATH,
+                 0x241 /*O_WRONLY|O_CREAT|O_TRUNC*/, 0644);
+    if(fd < 0) return;
+    sc3(SYS_write, fd, (i64)buf, (i64)(w - buf));
+    sc1(SYS_close, fd);
+}
+static i64 death_pid(void){
+    if(!death_load()) return 0;
+    const char *v = park_field(g_death, "pid=");
+    if(!v) return 0;
+    i64 n = 0;
+    while(*v >= '0' && *v <= '9'){ n = n * 10 + (*v - '0'); v++; }
+    return n;
+}
+static int death_status(long *out){
+    if(!death_load()) return 0;
+    const char *v = park_field(g_death, "status=");
+    if(!v || !(*v >= '0' && *v <= '9')) return 0;
+    long n = 0;
+    while(*v >= '0' && *v <= '9'){ n = n * 10 + (*v - '0'); v++; }
+    *out = n;
+    return 1;
+}
+static void step_open_parking(void){
+    if(!g_cmd[0] || !g_cmd[1] || !g_cmd[2]){
+        eprint("lwrap: edge open_parking failed "
+               "(usage: -- SECONDS TOKEN CMD...)\n");
+        sc1(SYS_exit, 64);
+    }
+    sc2(SYS_mkdir, (i64)"/park", 0755);   /* may already exist */
+    /* the event Load's two fds, born before any child:
+     * SIGCHLD becomes readable data (signalfd), and every
+     * Store into /park becomes a readable event (inotify) */
+    static u64 chld_mask[2];
+    chld_mask[0] = 1ULL << 16;            /* SIGCHLD = 17 */
+    edge_die("open_parking",
+             sc5(SYS_sigmask, 0 /*SIG_BLOCK*/,
+                 (i64)chld_mask, 0, 8, 0));
+    g_sfd = sc5(SYS_sigfd, -1, (i64)chld_mask, 8,
+                0x80800 /*CLOEXEC|NONBLOCK*/, 0);
+    edge_die("open_parking", g_sfd);
+    g_ifd = sc1(SYS_inotify_init,
+                0x80800 /*IN_CLOEXEC|IN_NONBLOCK*/);
+    edge_die("open_parking", g_ifd);
+    edge_die("open_parking",
+             sc3(SYS_inotify_watch, g_ifd, (i64)"/park",
+                 0x8 /*IN_CLOSE_WRITE*/));
+    long secs = 0; const char *p = g_cmd[0];
+    while(*p >= '0' && *p <= '9'){ secs = secs * 10 + (*p - '0'); p++; }
+    char nb[24]; sitoa(nb, secs * 50);
+    char *w = g_park;
+    const char *s;
+    s = "token="; while(*s) *w++ = *s++;
+    s = g_cmd[1]; while(*s) *w++ = *s++;
+    *w++ = '\n';
+    s = "limit="; while(*s) *w++ = *s++;
+    s = nb; while(*s) *w++ = *s++;
+    *w++ = '\n';
+    s = "count=0\nclosed=0\n"; while(*s) *w++ = *s++;
+    *w = 0; g_park_n = (long)(w - g_park);
+    i64 fd = sc3(SYS_open, (i64)PARK_PATH,
+                 0x241 /*O_WRONLY|O_CREAT|O_TRUNC*/, 0644);
+    edge_die("open_parking", fd);
+    edge_die("open_parking",
+             sc3(SYS_write, fd, (i64)g_park, (i64)g_park_n));
+    sc1(SYS_close, fd);
+    death_park(0, -1);   /* the death parking opens empty */
+}
+"""
+
+C_STEP["spawn_timer"] = r"""
+static void step_spawn_timer(void){
+    i64 pid = sc1(SYS_fork, 0);
+    edge_die("spawn_timer", pid);
+    if(pid == 0){
+        char *targv[3];
+        targv[0] = "/resident/roomtimer";
+        targv[1] = g_cmd[1];        /* its generation token */
+        targv[2] = 0;
+        sc3(SYS_execve, (i64)"/resident/roomtimer",
+            (i64)targv, (i64)scope_envp);
+        eprint("lwrap: edge spawn_timer failed "
+               "(exec /resident/roomtimer)\n");
+        sc1(SYS_exit, 127);
+    }
+    g_timer_pid = pid;
+}
+"""
+
+C_STEP["spawn_cmd"] = r"""
+static void step_spawn_cmd(void){
+    i64 pid = sc1(SYS_fork, 0);
+    edge_die("spawn_cmd", pid);
+    if(pid == 0){
+        /* the watcher: a death is not a Store, so this child
+         * exists to convert it into one. It gives birth to the
+         * command, parks the pid at once, then its one Load --
+         * wait4 on its own child -- returns the death, which it
+         * parks as a status (exit code, or 128 + signal) and
+         * dies. The holder never waits on the command itself. */
+        i64 cpid = sc1(SYS_fork, 0);
+        if(cpid == 0){
+            sc1(SYS_setsid, 0);   /* own group: kills take the tree */
+            static u64 chld_mask[2];
+            chld_mask[0] = 1ULL << 16;
+            sc5(SYS_sigmask, 1 /*SIG_UNBLOCK*/,
+                (i64)chld_mask, 0, 8, 0);
+            char **cmd = &g_cmd[2];
+            const char *c0 = cmd[0];
+            if(c0[0] == '/'){
+                sc3(SYS_execve, (i64)c0, (i64)cmd, (i64)scope_envp);
+            } else {
+                static const char *dirs[] = {
+                    "/bin/", "/usr/bin/", "/sbin/", "/usr/sbin/", 0 };
+                char buf[1024];
+                for(int i = 0; dirs[i]; i++){
+                    scat(buf, dirs[i], c0);
+                    i64 r = sc3(SYS_execve, (i64)buf, (i64)cmd,
+                                (i64)scope_envp);
+                    if(r != -2 /*ENOENT*/) break;
+                }
+            }
+            eprint("roomscope: exec_failed: "); eprint(c0);
+            eprint("\n");
+            sc1(SYS_exit, 127);
+        }
+        death_park(cpid, -1);          /* the pid, before the death */
+        int cst = 0;
+        sc5(SYS_wait4, cpid, (i64)&cst, 0, 0, 0);
+        long sv;
+        if((cst & 0x7f) == 0) sv = (cst >> 8) & 0xff;
+        else                  sv = 128 + (cst & 0x7f);
+        death_park(cpid, sv);          /* the death, as a Store */
+        sc1(SYS_exit, 0);
+    }
+    g_watch_pid = pid;
+}
+"""
+
+C_STEP["hold_scope"] = r"""
+struct evfd { int fd; short ev, rev; };
+static void reap(i64 pid, int *st){
+    sc5(SYS_wait4, pid, (i64)st, 0, 0, 0);
+}
+static void kill_group_of(i64 cpid){
+    if(cpid > 0){ sc2(SYS_kill, -cpid, 9); sc2(SYS_kill, cpid, 9); }
+}
+static void step_hold_scope(void){
+    /* The event Load. The holder waits on two fds -- the
+     * inotify watch on /park (Stores) and the signalfd
+     * (child deaths as data) -- with poll and no timeout:
+     * a wait, not a look. When the Load returns, the holder
+     * loads the parkings and branches on their content:
+     *   - death has a status: the command's death arrived as
+     *     a Store. Kill the timer, raise closed in the
+     *     lifetime parking (the room keeps the ledger), exit
+     *     with the parked status.
+     *   - lifetime is closed: the deadline. The command's pid
+     *     comes from the death parking; kill its group, write
+     *     the fired line, exit 124. (The watcher parks the
+     *     kill itself, as status 137.)
+     *   - the timer died with neither: timer_lost, exit 125.
+     *   - anything else (a count Store, the pid Store): the
+     *     Load returned, nothing branches -- load again.
+     * wait4 below only reaps corpses; it is never the
+     * doorbell. */
+    int timer_dead = 0, watcher_dead = 0;
+    for(;;){
+        struct evfd pf[2];
+        pf[0].fd = (int)g_ifd; pf[0].ev = 1; pf[0].rev = 0;
+        pf[1].fd = (int)g_sfd; pf[1].ev = 1; pf[1].rev = 0;
+        sc3(SYS_poll, (i64)pf, 2, -1);
+        if(pf[0].rev){
+            char drain[512];
+            while(sc3(SYS_read, g_ifd, (i64)drain,
+                      sizeof drain) > 0){}
+        }
+        if(pf[1].rev){
+            char drain[512];
+            while(sc3(SYS_read, g_sfd, (i64)drain,
+                      sizeof drain) > 0){}
+        }
+        for(;;){
+            int st = 0;
+            i64 r = sc5(SYS_wait4, -1, (i64)&st, 1 /*WNOHANG*/, 0, 0);
+            if(r <= 0) break;
+            if(r == g_timer_pid) timer_dead = 1;
+            if(r == g_watch_pid) watcher_dead = 1;
+        }
+        long sv;
+        if(death_status(&sv)){
+            int tst = 0;
+            if(!timer_dead){
+                sc2(SYS_kill, g_timer_pid, 9);
+                reap(g_timer_pid, &tst);
+            }
+            if(!watcher_dead) reap(g_watch_pid, &tst);
+            park_raise_closed();
+            sc1(SYS_exit, (int)sv);
+        }
+        if(park_closed()){
+            i64 cpid = death_pid();
+            if(cpid > 0){
+                int tst = 0;
+                kill_group_of(cpid);
+                if(!timer_dead){
+                    sc2(SYS_kill, g_timer_pid, 9);
+                    reap(g_timer_pid, &tst);
+                }
+                if(!watcher_dead) reap(g_watch_pid, &tst);
+                eprint("@roomscope "); eprint(g_cmd[1]);
+                eprint(" fired\n");
+                sc1(SYS_exit, 124);
+            }
+            continue;   /* the pid Store is itself an event */
+        }
+        if(timer_dead){
+            i64 cpid = death_pid();
+            if(cpid > 0){
+                int tst = 0;
+                kill_group_of(cpid);
+                if(!watcher_dead) reap(g_watch_pid, &tst);
+                eprint("roomscope: timer_lost\n");
+                sc1(SYS_exit, 125);
+            }
+            continue;
+        }
+    }
 }
 """
 

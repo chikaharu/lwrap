@@ -1,0 +1,21 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.chikaharu/lwrap",
+  "title": "lwrap",
+  "description": "Isolated Linux rooms for AI clients: run, put/get, inspect. 18 tools, stdlib-only server.",
+  "version": "1.26.0",
+  "repository": {
+    "url": "https://github.com/chikaharu/lwrap",
+    "source": "github"
+  },
+  "packages": [
+    {
+      "registryType": "mcpb",
+      "identifier": "https://github.com/chikaharu/lwrap/releases/download/v1.26.0/lwrap-1.26.0-linux-x86_64.mcpb",
+      "fileSha256": "3d114c1d7f6b82f1612589de1091fdf2d1daf87663c46246a3f3c2d76f48897b",
+      "transport": {
+        "type": "stdio"
+      }
+    }
+  ]
+}
