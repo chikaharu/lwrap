@@ -85,6 +85,32 @@ with `lwrap: edge <name> failed (errno=N)`; a missing resident bundle,
 an unbuilt ELF, or an unavailable optional engine each return their own
 named refusal over MCP.
 
+## Remote HTTP (ChatGPT and other remote MCP clients)
+
+`mcp_http_driver.py` is a generic Streamable HTTP driver for any stdio
+MCP server, not only lwrap. It spawns the server command after `--`,
+forwards JSON-RPC requests to it, and serves the same tools at
+`POST /mcp`:
+
+```sh
+LWRAP_HTTP_PASSWORD=... \
+LWRAP_HTTP_PUBLIC_URL=https://example.invalid \
+python3 mcp_http_driver.py --host 127.0.0.1 --port 8765 \
+    -- python3 mcp_server.py
+```
+
+Register `https://example.invalid/mcp` in the client, for example as a
+ChatGPT custom connector. The cost: you provide the public HTTPS
+endpoint (a reverse proxy or tunnel in front of the driver, which speaks
+plain HTTP on its bind address) and a password. Authentication is
+single-user and OAuth-shaped for MCP clients: dynamic client
+registration, an authorization-code flow with PKCE S256 and a password
+form, token and refresh grants, and protected-resource metadata. A
+static bearer token from `LWRAP_HTTP_TOKEN` is also accepted for
+command-line clients. State is in memory only, so restarting the driver
+revokes every token, and server notifications such as progress are
+dropped on this transport. The routing and auth gate also ship as a static LNK binary, `mcp-http-gate.slnk` (147 bytes, with the 125 byte `mcp-http-gate.blnk` payload): the kernel decides (route, auth, method) -> allow/public/401/405/404, the driver verifies the image at startup and mirrors the same table, and socket, TLS, OAuth state and JSON forwarding stay on the port side.
+
 ## Limitations
 
 - x86-64 Linux only; the generated C is guarded accordingly.
