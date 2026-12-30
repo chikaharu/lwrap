@@ -104,8 +104,11 @@ class StdioMcp:
 
 
 class Driver:
-    def __init__(self, command, public_url, password, static_token):
+    def __init__(self, command, public_url, password, static_token,
+                 allowed_rooms=(), denied_tools=()):
         self.mcp = StdioMcp(command)
+        self.allowed_rooms = set(allowed_rooms)
+        self.denied_tools = set(denied_tools)
         self.public_url = public_url.rstrip("/") if public_url else ""
         self.password = password or ""
         self.static_token = static_token or ""
@@ -357,6 +360,25 @@ def make_handler(driver):
                 return self.send_json(400, {"error": "invalid_grant"})
             return self.issue()
 
+        def policy_refusal(self, item):
+            """Public-mode gate: named rooms only, no bare rootfs paths."""
+            if item.get("method") != "tools/call":
+                return None
+            params = item.get("params") or {}
+            name = params.get("name") or ""
+            if name in driver.denied_tools:
+                return "tool_not_available_on_public_endpoint: %s" % name
+            if not driver.allowed_rooms:
+                return None
+            arguments = params.get("arguments") or {}
+            if "rootfs" in arguments or "dir" in arguments:
+                return ("bare_path_not_allowed_on_public_endpoint: "
+                        "use a room alias")
+            room = arguments.get("room")
+            if room is not None and room not in driver.allowed_rooms:
+                return "room_not_available_on_public_endpoint: %s" % room
+            return None
+
         def mcp_post(self, raw):
             if not self.origin_ok():
                 return self.send_json(403, {"error": "bad_origin"})
@@ -373,6 +395,14 @@ def make_handler(driver):
             session = self.headers.get("Mcp-Session-Id")
             for item in items:
                 if not isinstance(item, dict):
+                    continue
+                refusal = self.policy_refusal(item)
+                if refusal:
+                    responses.append({
+                        "jsonrpc": "2.0", "id": item.get("id"),
+                        "result": {"content": [{"type": "text",
+                                                 "text": refusal}],
+                                   "isError": True}})
                     continue
                 try:
                     response = driver.mcp.request(item)
@@ -448,7 +478,11 @@ def main(argv=None):
         command,
         os.environ.get("LWRAP_HTTP_PUBLIC_URL", ""),
         password,
-        os.environ.get("LWRAP_HTTP_TOKEN", ""))
+        os.environ.get("LWRAP_HTTP_TOKEN", ""),
+        allowed_rooms=[r for r in os.environ.get(
+            "MCP_HTTP_ALLOWED_ROOMS", "").split(",") if r],
+        denied_tools=[t for t in os.environ.get(
+            "MCP_HTTP_DENY_TOOLS", "").split(",") if t])
     server = ThreadingHTTPServer((args.host, args.port), make_handler(driver))
     sys.stderr.write("mcp-http-driver: http://%s:%d/mcp -> %r\n"
                      % (args.host, args.port, command))
