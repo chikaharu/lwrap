@@ -23,6 +23,7 @@ if [ ! -d rootfs/bin ]; then
     | tar -xz -C rootfs
   mkdir -p rootfs/work rootfs/tmp rootfs/home rootfs/root
 fi
+python3 lwrap/sf_builder.py lwrap/spec_lwrap.json --outdir lwrap
 cat > rooms.json <<EOF
 {"rooms": {"public": {"description": "disposable public room", "rootfs": "$WORK/rootfs"}}}
 EOF
