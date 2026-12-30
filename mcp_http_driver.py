@@ -117,6 +117,7 @@ class Driver:
         self.tokens = {}
         self.refresh = {}
         self.sessions = set()
+        self.rate = {}
         self.lock = threading.Lock()
 
     def base(self, handler):
@@ -124,6 +125,18 @@ class Driver:
             return self.public_url
         host = handler.headers.get("Host") or "127.0.0.1"
         return "http://" + host
+
+    def rate_ok(self, handler, limit=20, window=60):
+        ip = handler.headers.get("CF-Connecting-IP") or handler.client_address[0]
+        now = time.time()
+        with self.lock:
+            hits = [x for x in self.rate.get(ip, []) if now - x < window]
+            if len(hits) >= limit:
+                self.rate[ip] = hits
+                return False
+            hits.append(now)
+            self.rate[ip] = hits
+            return True
 
     def authorized(self, handler):
         auth = handler.headers.get("Authorization") or ""
@@ -260,6 +273,8 @@ def make_handler(driver):
                 raw = self.read_body()
             except ValueError:
                 return self.send_json(413, {"error": "body_too_large"})
+            if path.startswith("/oauth/") and not driver.rate_ok(self):
+                return self.send_json(429, {"error": "rate_limited"})
             if path == "/oauth/register":
                 return self.register(raw)
             if path == "/oauth/authorize":
