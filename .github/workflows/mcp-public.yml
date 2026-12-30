@@ -1,0 +1,21 @@
+name: mcp-public
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  serve:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start public MCP driver and tunnel
+        env:
+          TUNNEL_TOKEN: ${{ secrets.TUNNEL_TOKEN }}
+          LWRAP_HTTP_PASSWORD: ${{ secrets.LWRAP_HTTP_PASSWORD }}
+        run: |
+          WORK="$GITHUB_WORKSPACE/mcp-public" sh scripts/paperspace-public.sh
+          for i in $(seq 1 340); do
+            curl -fsS http://127.0.0.1:8765/healthz > /dev/null && echo "alive $i"
+            sleep 60
+          done
