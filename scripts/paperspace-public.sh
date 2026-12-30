@@ -27,6 +27,8 @@ python3 lwrap/sf_builder.py lwrap/spec_lwrap.json --outdir lwrap
 cat > rooms.json <<EOF
 {"rooms": {"public": {"description": "disposable public room", "rootfs": "$WORK/rootfs"}}}
 EOF
+sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 2>/dev/null || true
+sudo sysctl -w kernel.unprivileged_userns_clone=1 2>/dev/null || true
 export LWRAP_HTTP_PUBLIC_URL="https://mcp.tukakama.com"
 export MCP_HTTP_ALLOWED_ROOMS="public"
 export MCP_HTTP_DENY_TOOLS="lwrap_build"
