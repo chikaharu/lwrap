@@ -153,8 +153,10 @@ is not reset to zero (for example `2.2.0b3` passing becomes the
 Link shell into the room at `/bin/lsh` and runs the command line
 through it, so a room with no shell still has one. The shell is
 written in LNK language as an edge program (`lsh.lnke`, compiled
-to the dispatch kernel `lsh.blnk`, 1,016 bytes) with a static
-ELF engine (`lsh.c` -> `lsh`, 821,872 bytes): builtins, pipes,
+to the dispatch kernel `lsh.blnk`, 1,016 bytes; full-function
+kernel `lsh-full.blnk`, 1,960 bytes). The LNK binary is not an
+ELF binary: the ELF (`lsh.c` -> `lsh`, 821,872 bytes) is only the
+host-side engine carrier that the kernel connects to. Builtins, pipes,
 redirects, `&&`/`||`/`;`, `$VAR`, `~`, `<(...)` process
 substitution, external fallback. No python needed in the room.
 The engine also carries the demon functions: `lsh --demon <sock>`
