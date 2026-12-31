@@ -150,24 +150,28 @@ is not reset to zero (for example `2.2.0b3` passing becomes the
 ## Branches
 
 Simplified GitFlow: three lanes, no permanent feature layer.
+Branch names carry their target first, then the lane:
+`<target>@<lane>`.
 
 - `%` — released versions only, tagged. The depth-0 interface,
   home itself; the branch is literally named `%` and is the
   default branch.
 - `@dev` — where content warmed up in Discussions first lands.
   Integration and verification happen here.
-- `@<name>` — temporary work branches, cut from `@dev` when a
-  piece of work needs isolation, merged back and deleted. The
-  name carries its parent: `@` plus a short name.
-- `rele@<version>b` — release preparation, cut fresh from `@dev`
-  for each release and deleted after merging. The name carries
-  the candidate version (for example `rele@2.3.0b`); the
-  b-candidate test cycle runs here, then it merges to `%`
+- `<name>@dev` — a comparatively large chunk of development,
+  cut from `@dev` when it needs isolation, merged back and
+  deleted.
+- `<version>@dev` — development toward a named version, cut
+  from `@dev`, merged back and deleted.
+- `<version>@rele` — release preparation, cut fresh from
+  `@dev` for each release and deleted after merging. The name
+  carries the candidate version (for example `2.3.0b@rele`);
+  the b-candidate test cycle runs here, then it merges to `%`
   (tag) and back to `@dev`. This lane exists because released
   builds have failed to build before; releasability is checked
   here, on the exact tree that will be tagged, before anything
   reaches `%`.
-- `fix@<short-name>` — hotfixes against the released version:
-  cut from `%`, merge back to both `%` (tag) and `@dev`,
-  then deleted.
+- `<version>@fix` — hotfixes against a released version: cut
+  from `%`, merge back to both `%` (tag) and `@dev`, then
+  deleted.
 
