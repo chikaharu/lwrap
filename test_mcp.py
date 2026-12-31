@@ -34,7 +34,14 @@ _reg.close()
 os.environ["LWRAP_ROOMS_JSON"] = _reg.name
 
 
+_skip_prefixes = []
+
+
 def check(name, ok, detail=""):
+    if (not ok and "alive" not in name
+            and any(name.startswith(p) for p in _skip_prefixes)):
+        print("SKIP %s (optional engine unavailable)" % name)
+        return
     print("%s %s %s" % ("PASS" if ok else "FAIL", name, detail))
     if not ok:
         failures.append(name)
@@ -57,6 +64,17 @@ def request(method, params=None):
 def call(name, arguments):
     return request("tools/call",
                    {"name": name, "arguments": arguments}).get("result") or {}
+
+
+# Optional engines: probe once; absent engines skip their checks
+# (the server refuses by name and stays alive, which is checked).
+_r = call("lwrap_regex", {"room": "scratch", "path": "/nope.txt",
+                          "pattern": "x", "mode": "count"})
+if "regex_engine_unavailable" in json.dumps(_r):
+    _skip_prefixes += ["regex", "progress"]
+_r = call("lwrap_mecab", {"text": "蔵書"})
+if _r.get("isError"):
+    _skip_prefixes += ["mecab"]
 
 
 init = request("initialize", {"protocolVersion": "2024-11-05",
@@ -549,14 +567,14 @@ check("progress notifications arrive",
       and all(n["total"] == 300 for n in _notes1),
       "%d notes" % len(_notes1))
 check("progress monotonic ending at total",
-      _progs == sorted(_progs) and _progs[-1] == 300,
+      bool(_progs) and _progs == sorted(_progs) and _progs[-1] == 300,
       "first=%s last=%s" % (_progs[:1], _progs[-1:]))
 check("progress messages are the bar",
       all(n["message"] == _bar_of(n["progress"], n["total"])
           for n in _notes1),
       (_notes1[-1]["message"] if _notes1 else ""))
-_i0 = json.loads(_r0["content"][0]["text"])
-_i1 = json.loads(_r1["content"][0]["text"])
+_i0 = json.loads(_r0["content"][0]["text"]) if not _r0.get("isError") else {}
+_i1 = json.loads(_r1["content"][0]["text"]) if not _r1.get("isError") else {}
 check("progress result unchanged",
       _i0.get("total_matches") == _i1.get("total_matches") == 300,
       "plain=%s token=%s" % (_i0.get("total_matches"),
