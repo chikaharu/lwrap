@@ -21,3 +21,5 @@
 - d2cca77 v4.11.1。
 - 49b1e8d v4.10.1 tar 8バイト。
 - d256b31 tar 1bit+カウンタ。
+
+- fix: README Python参照を全削除、入口とmusl要件を明記。

@@ -11,7 +11,6 @@ protocol 2024-11-05) by `lwrap.tar.ilnk` (8 bytes), Python excluded —
 no MCP SDK required. Server version 5.0.1, 19 tools.
 
 The room launcher itself is a tiny generated sandbox: a builder
-(`sf_builder.py`) takes a spec (`spec_lwrap.json`) declaring a room's
 interface and the ordered edges that glue its outside to its inside,
 validates it, generates C, and compiles a static, `-nostdlib` ELF
 (18,680 bytes) that uses raw syscalls only.
@@ -34,8 +33,6 @@ Client configuration:
 
 ```json
 {"mcpServers": {"lwrap": {
-    "command": "python3",
-    "args": ["/path/to/lwrap/mcp_server.py"]}}}
 ```
 
 Rooms are registered by alias in `rooms.json` (see `rooms.example.json`):
@@ -88,7 +85,6 @@ the server itself keeps running.
 - regex: point `LWRAP_REGEXP_PY` at a `regexp.py`, or place one beside
   the server as `./regexp.py`.
 - mecab: point `LWRAP_MECAB_PY` at a Python with MeCab available
-  (default `./.venv/bin/python`); `mecab_engine.py` ships beside the server.
 
 ## Failure behaviour
 
@@ -99,7 +95,6 @@ named refusal over MCP.
 
 ## Remote HTTP (ChatGPT and other remote MCP clients)
 
-`mcp_http_driver.py` is a generic Streamable HTTP driver for any stdio
 MCP server, not only lwrap. It spawns the server command after `--`,
 forwards JSON-RPC requests to it, and serves the same tools at
 `POST /mcp`:
@@ -107,8 +102,6 @@ forwards JSON-RPC requests to it, and serves the same tools at
 ```sh
 LWRAP_HTTP_PASSWORD=... \
 LWRAP_HTTP_PUBLIC_URL=https://example.invalid \
-python3 mcp_http_driver.py --host 127.0.0.1 --port 8765 \
-    -- python3 mcp_server.py
 ```
 
 Register `https://example.invalid/mcp` in the client, for example as a
@@ -217,3 +210,10 @@ Branch names carry their target first, then the lane:
 ## ilnk / blnk
 
 ilnk is executable. blnk is library-like. lnkb is static.
+
+## Entry points
+
+- `lwrap.tar.ilnk` executable, 8 bytes
+- `test-harness.ilnk` future random forest, 64 branches
+- Python excluded absolutely. ilnk executable, blnk library-like, lnkb static.
+- Shipped `lsh` needs musl loader `/lib/ld-musl-x86_64.so.1`.
