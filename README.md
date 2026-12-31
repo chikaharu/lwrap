@@ -8,7 +8,7 @@ directory you provide.
 put and get files, and inspect a room without entering it. It is exposed
 over the Model Context Protocol (stdio, newline-delimited JSON-RPC 2.0,
 protocol 2024-11-05) by `mcp_server.py`, which is **Python stdlib only** —
-no MCP SDK required. Server version 1.27.0, 19 tools.
+no MCP SDK required. Server version 2.0.0, 19 tools.
 
 The room launcher itself is a tiny generated sandbox: a builder
 (`sf_builder.py`) takes a spec (`spec_lwrap.json`) declaring a room's
