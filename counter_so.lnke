@@ -1,0 +1,8 @@
+[cc_counter:emit:"so counter read"]
+[cc_store:emit:"so store address counter"]
+[cc_load:emit:"so load counter check residual stale"]
+[vmem_store:emit:"demon vmem store still data"]
+[vmem_load:emit:"demon vmem load address counter"]
+[ipc_pipe:emit:"demon ipc pipe counters travel"]
+[kernel_dispatch:emit:"kernel word spec residual unknown"]
+[_:residual:]

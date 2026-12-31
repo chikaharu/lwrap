@@ -1,0 +1,7 @@
+[boot:emit:"load kernel verify header counter"]
+[demon:emit:"vmem ipc counter still data"]
+[run:emit:"pipe status residual"]
+[store:emit:"address counter"]
+[load:emit:"counter check stale residual"]
+[rollback:emit:"inverse permutation generation"]
+[_:residual:]

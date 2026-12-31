@@ -7,17 +7,8 @@ directory you provide.
 `lwrap` gives an AI client isolated Linux "rooms" to work in: run commands,
 put and get files, and inspect a room without entering it. It is exposed
 over the Model Context Protocol (stdio, newline-delimited JSON-RPC 2.0,
-protocol 2026-07-28) by `mcp_server.py`, which is **Python stdlib only** —
-no MCP SDK required. Server version 2.3.1, 19 tools.
-
-The server is dual-era: by default it speaks the modern
-2026-07-28 protocol only (per-request `_meta`, `server/discover`,
-`resultType`). Started with `--legacy`, it also answers a request
-for a past protocol version (2025-11-25 and earlier, the
-`initialize` handshake era) in that version's behaviour; without
-`--legacy`, a past-version request is refused by name
-(`UnsupportedProtocolVersionError`, -32022) listing the supported
-versions.
+protocol 2024-11-05) by `mcp_server.py`, which is **Python stdlib only** —
+no MCP SDK required. Server version 3.0.1, 19 tools.
 
 The room launcher itself is a tiny generated sandbox: a builder
 (`sf_builder.py`) takes a spec (`spec_lwrap.json`) declaring a room's
@@ -37,7 +28,6 @@ validates it, generates C, and compiles a static, `-nostdlib` ELF
 ```sh
 python3 sf_builder.py spec_lwrap.json --outdir .   # builds ./lwrap (18,680 bytes)
 python3 mcp_server.py                              # serve MCP on stdio
-python3 mcp_server.py --legacy                     # + past protocol versions
 ```
 
 Client configuration:
@@ -154,5 +144,72 @@ backward-compatible features, patch for small fixes. Patch
 candidates iterate as `b1`, `b2`, `b3`, ...; when the full test
 suite passes and the b suffix is removed, the minor version also
 increments and the b number becomes the patch number; the patch
-is not reset to zero (for example `2.2.0b3` passing becomes the
+is not reset to zero (for example `3.0.1b3` passing becomes the
 `2.3.3` release).
+
+## 3.0.0 integration
+
+Counter-Carry Link, resident interface blnk (11 bytes),
+engine edge kernel (8 bytes), shell connection kernel
+(15 bytes), shared virtual memory with address+counter
+partial updates (0.0002 ms/call, no socket), Store/Load
+basis, edge-only kernels with topological order.
+
+## Embedded lsh
+
+`lwrap_run` with `shell: "lsh"` installs the bundled bash-like
+Link shell into the room at `/bin/lsh` and runs the command line
+through it, so a room with no shell still has one. The shell is
+written in LNK language as an edge program (`lsh.lnke`, compiled
+to the dispatch kernel `lsh.blnk`, 1,016 bytes; full-function
+kernel `lsh-full.blnk`, 1,960 bytes). The LNK binary is not an
+ELF binary: the ELF (`lsh.c` -> `lsh`, 26,512 bytes, musl dynamic, 31.2x smaller than the static glibc build) is only the
+host-side engine carrier that the kernel connects to. Builtins, pipes,
+redirects, `&&`/`||`/`;`, `$VAR`, `~`, `<(...)` process
+substitution, external fallback. No python needed in the room.
+The engine also carries the demon functions: `lsh --demon <sock>`
+stays resident with virtual memory (address -> data + generation)
+and process communication (`RUN` through the pipe, status carried
+back); lsh itself is plumbing and residual, naming what does not
+close (`residual unknown-addr`, `residual unknown-op`). The
+engine includes a bootloader: `lsh --boot <kernel.blnk> --demon
+<sock>` loads the kernel into virtual memory at address `kernel`,
+verifies the LNKR5 header, and only then starts the demon; a bad
+header is the named refusal `residual boot-kernel-bad-header`.
+The carrier ELF is musl-dynamic and needs the musl loader in the
+room (Alpine-style rooms have it); a loader-less minimal rootfs
+needs the static build. The connection technology is the
+Counter-Carry Link: data stays still at its address, load/store
+carry only address + counter (`STORE`/`LOAD` in the demon), a
+stale counter is `residual stale-counter`, and a `.so` that
+carries its counter needs almost no driver description — one
+generic driver serves all.
+
+## Branches
+
+Simplified GitFlow: three lanes, no permanent feature layer.
+Branch names carry their target first, then the lane:
+`<target>@<lane>`.
+
+- `%` — released versions only, tagged. The depth-0 interface,
+  home itself; the branch is literally named `%` and is the
+  default branch.
+- `@dev` — where content warmed up in Discussions first lands.
+  Integration and verification happen here.
+- `<name>@dev` — a comparatively large chunk of development,
+  cut from `@dev` when it needs isolation, merged back and
+  deleted.
+- `<version>@dev` — development toward a named version, cut
+  from `@dev`, merged back and deleted.
+- `<version>@rele` — release preparation, cut fresh from
+  `@dev` for each release and deleted after merging. The name
+  carries the candidate version (for example `2.3.0b@rele`);
+  the b-candidate test cycle runs here, then it merges to `%`
+  (tag) and back to `@dev`. This lane exists because released
+  builds have failed to build before; releasability is checked
+  here, on the exact tree that will be tagged, before anything
+  reaches `%`.
+- `<version>@fix` — hotfixes against a released version: cut
+  from `%`, merge back to both `%` (tag) and `@dev`, then
+  deleted.
+
