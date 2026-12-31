@@ -140,7 +140,7 @@ See LICENSE, LICENSE-MIT and LICENSE-APACHE.
 ## Versioning
 
 Semantic versioning: major for breaking changes, minor for
-backward-compatible features, patch for small fixes. A release
-candidate carries a `b1` suffix (for example `2.2.1b1`); when the
-full test suite passes, the suffix is removed and that version
-becomes the release.
+backward-compatible features, patch for small fixes. Patch
+candidates iterate as `b1`, `b2`, `b3`, ...; when the full test
+suite passes, the b number becomes the patch number (for example
+`2.2.0b3` passing becomes the `2.2.3` release).
