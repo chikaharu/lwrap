@@ -630,29 +630,25 @@ def tool_run(args):
     if not command or not isinstance(command, list):
         return ("missing_argument: command (a non-empty array)", None, True)
     # Embedded lsh (2026-12-31): shell="lsh" installs the bundled
-    # bash-like Link shell into the room at /bin/lsh.py and runs
-    # the command line through it, so a room with no shell still
-    # has pipes, redirects, &&/||/; and builtins. Needs a python
-    # in the room; absence is a named refusal, not a silent fail.
+    # bash-like Link shell into the room at /bin/lsh (static ELF,
+    # engine for the edge program lsh.lnke / kernel lsh.blnk) and
+    # runs the command line through it, so a room with no shell
+    # still has pipes, redirects, &&/||/; and builtins. No python
+    # needed in the room.
     if str(args.get("shell", "")).lower() == "lsh":
         import shlex as _shlex
-        _py = next((c for c in ("/opt/python/bin/python3",
-                                "/usr/bin/python3", "/bin/python3")
-                    if os.path.exists(os.path.join(rootfs, c.lstrip("/")))),
-                   None)
-        if not _py:
-            return ("lsh_no_python: room has no python to run the "
-                    "embedded lsh", None, True)
-        _src = os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                            "lsh.py")
-        _dst = os.path.join(rootfs, "bin", "lsh.py")
-        os.makedirs(os.path.dirname(_dst), exist_ok=True)
-        _data = open(_src, "rb").read()
-        if not os.path.exists(_dst) or open(_dst, "rb").read() != _data:
-            open(_dst, "wb").write(_data)
+        _here = os.path.dirname(os.path.abspath(__file__))
+        for _name in ("lsh", "lsh.blnk"):
+            _src = os.path.join(_here, _name)
+            _dst = os.path.join(rootfs, "bin", _name)
+            os.makedirs(os.path.dirname(_dst), exist_ok=True)
+            _data = open(_src, "rb").read()
+            if not os.path.exists(_dst) or open(_dst, "rb").read() != _data:
+                open(_dst, "wb").write(_data)
+                os.chmod(_dst, 0o755)
         _line = (str(command[0]) if len(command) == 1
                  else " ".join(_shlex.quote(str(c)) for c in command))
-        command = [_py, "/bin/lsh.py", "-c", _line]
+        command = ["/bin/lsh", "-c", _line]
     timeout = args.get("timeout_sec") or DEFAULT_TIMEOUT
     try:
         timeout = max(1, min(int(timeout), MAX_TIMEOUT))

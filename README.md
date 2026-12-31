@@ -150,12 +150,13 @@ is not reset to zero (for example `2.2.0b3` passing becomes the
 ## Embedded lsh
 
 `lwrap_run` with `shell: "lsh"` installs the bundled bash-like
-Link shell (`lsh.py`, 7,318 bytes: builtins, pipes, redirects,
-`&&`/`||`/`;`, `$VAR`, `~`, `<(...)` process substitution) into
-the room at `/bin/lsh.py` and runs the command line through it,
-so a room with no shell still has one. It needs a python in the
-room (`/opt/python/bin/python3`, `/usr/bin/python3` or
-`/bin/python3`); absence is the named refusal `lsh_no_python`.
+Link shell into the room at `/bin/lsh` and runs the command line
+through it, so a room with no shell still has one. The shell is
+written in LNK language as an edge program (`lsh.lnke`, compiled
+to the dispatch kernel `lsh.blnk`, 1,016 bytes) with a static
+ELF engine (`lsh.c` -> `lsh`, 808,208 bytes): builtins, pipes,
+redirects, `&&`/`||`/`;`, `$VAR`, `~`, `<(...)` process
+substitution, external fallback. No python needed in the room.
 
 ## Branches
 
