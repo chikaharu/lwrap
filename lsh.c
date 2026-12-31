@@ -12,6 +12,9 @@
 #include <ctype.h>
 #include <sys/wait.h>
 #include <sys/stat.h>
+#include <sys/socket.h>
+#include <sys/un.h>
+#include <signal.h>
 
 static char *history[512]; static int nhist;
 static int last_status;
@@ -235,7 +238,116 @@ static int run_line(char *line){
     return last_status;
 }
 
+
+/* ---- demon functions in the engine (2026-12-31) ----
+   The LNK binary execution engine is resident: virtual memory
+   (kernel/state/generations by address) + process communication
+   (stage execution, status carry). lsh is plumbing + residual:
+   it streams input into the pipe and names what does not close.
+   Protocol (line based, unix socket):
+     PING            -> PONG generation=<g>
+     PUT <addr> <data...>   -> OK addr generation bytes
+     GET <addr>      -> DATA <data...> | residual unknown-addr
+     RUN <line...>   -> OUT <escaped stdout> STATUS <n>
+     QUIT            -> BYE
+*/
+#define VMEM_MAX 256
+static struct { char *addr; char *data; long generation; } vmem[VMEM_MAX];
+static long demon_generation;
+
+static char *escape_out(const char *s){
+    size_t cap=strlen(s)*2+1,n=0; char *o=malloc(cap);
+    for(size_t i=0;s[i];i++){
+        if(s[i]=='\n'){ o[n++]='\\'; o[n++]='n'; }
+        else if(s[i]=='\\'){ o[n++]='\\'; o[n++]='\\'; }
+        else o[n++]=s[i];
+    }
+    o[n]=0; return o;
+}
+
+static void demon_handle(int fd){
+    FILE *in=fdopen(dup(fd),"r"), *out=fdopen(dup(fd),"w");
+    char *line=NULL; size_t cap=0;
+    while(getline(&line,&cap,in)>=0){
+        line[strcspn(line,"\n")]=0;
+        demon_generation++;
+        if(!strcmp(line,"PING")){
+            fprintf(out,"PONG generation=%ld\n",demon_generation);
+        } else if(!strncmp(line,"PUT ",4)){
+            char *sp=strchr(line+4,' ');
+            if(!sp){ fprintf(out,"residual bad-put\n"); }
+            else { *sp=0; const char *addr=line+4,*data=sp+1;
+                int i; for(i=0;i<VMEM_MAX;i++)
+                    if(!vmem[i].addr||!strcmp(vmem[i].addr,addr)) break;
+                if(i==VMEM_MAX){ fprintf(out,"residual vmem-full\n"); }
+                else { free(vmem[i].addr); free(vmem[i].data);
+                    vmem[i].addr=xstrdup(addr); vmem[i].data=xstrdup(data);
+                    vmem[i].generation=demon_generation;
+                    fprintf(out,"OK %s generation=%ld bytes=%zu\n",
+                            addr,demon_generation,strlen(data)); } }
+        } else if(!strncmp(line,"GET ",4)){
+            const char *addr=line+4; int found=0;
+            for(int i=0;i<VMEM_MAX;i++)
+                if(vmem[i].addr&&!strcmp(vmem[i].addr,addr)){
+                    fprintf(out,"DATA %s\n",vmem[i].data); found=1; break; }
+            if(!found) fprintf(out,"residual unknown-addr %s\n",addr);
+        } else if(!strncmp(line,"RUN ",4)){
+            /* capture stdout of the line through a pipe */
+            int fds[2]; if(pipe(fds)) { fprintf(out,"residual pipe-failed\n"); }
+            else {
+                fflush(stdout);
+                int saved=dup(1); dup2(fds[1],1); close(fds[1]);
+                int st=run_line(line+4);
+                fflush(stdout); dup2(saved,1); close(saved);
+                size_t c2=4096,n=0; char *buf=malloc(c2); ssize_t r;
+                /* nonblocking drain: data already written */
+                int flags=fcntl(fds[0],F_GETFL); fcntl(fds[0],F_SETFL,flags|O_NONBLOCK);
+                while((r=read(fds[0],buf+n,c2-n-1))>0){ n+=r;
+                    if(n+1>=c2){c2*=2;buf=realloc(buf,c2);} }
+                close(fds[0]); buf[n]=0;
+                char *esc=escape_out(buf);
+                fprintf(out,"OUT %s STATUS %d\n",esc,st);
+                free(buf); free(esc);
+            }
+        } else if(!strcmp(line,"QUIT")){
+            fprintf(out,"BYE\n"); fflush(out); break;
+        } else {
+            fprintf(out,"residual unknown-op\n");
+        }
+        fflush(out);
+    }
+    free(line); fclose(in); fclose(out);
+}
+
+static int demon_serve(const char *path){
+    signal(SIGPIPE,SIG_IGN);
+    int srv=socket(AF_UNIX,SOCK_STREAM,0);
+    struct sockaddr_un un={0}; un.sun_family=AF_UNIX;
+    strncpy(un.sun_path,path,sizeof un.sun_path-1);
+    unlink(path);
+    if(bind(srv,(struct sockaddr*)&un,sizeof un)||listen(srv,16)){
+        fprintf(stderr,"demon: cannot bind %s\n",path); return 1; }
+    fprintf(stderr,"demon bound: sock=%s\n",path); fflush(stderr);
+    while(1){ int fd=accept(srv,NULL,NULL); if(fd<0) continue;
+        demon_handle(fd); close(fd); }
+    return 0;
+}
+
+static int demon_client(const char *path, const char *request){
+    int fd=socket(AF_UNIX,SOCK_STREAM,0);
+    struct sockaddr_un un={0}; un.sun_family=AF_UNIX;
+    strncpy(un.sun_path,path,sizeof un.sun_path-1);
+    if(connect(fd,(struct sockaddr*)&un,sizeof un)){
+        fprintf(stderr,"residual demon-unreachable %s\n",path); return 1; }
+    dprintf(fd,"%s\n",request);
+    char buf[65536]; ssize_t r=read(fd,buf,sizeof buf-1);
+    if(r>0){ buf[r]=0; fputs(buf,stdout); }
+    close(fd); return 0;
+}
+
 int main(int argc, char **argv){
+    if(argc>2&&!strcmp(argv[1],"--demon")) return demon_serve(argv[2]);
+    if(argc>3&&!strcmp(argv[1],"--connect")) return demon_client(argv[2],argv[3]);
     if(argc>2&&!strcmp(argv[1],"-c")) return run_line(argv[2]);
     if(argc>1&&argv[1][0]!='-'){
         FILE *f=fopen(argv[1],"r"); if(!f) return 1;

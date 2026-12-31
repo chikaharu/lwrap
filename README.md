@@ -154,9 +154,14 @@ Link shell into the room at `/bin/lsh` and runs the command line
 through it, so a room with no shell still has one. The shell is
 written in LNK language as an edge program (`lsh.lnke`, compiled
 to the dispatch kernel `lsh.blnk`, 1,016 bytes) with a static
-ELF engine (`lsh.c` -> `lsh`, 808,208 bytes): builtins, pipes,
+ELF engine (`lsh.c` -> `lsh`, 821,872 bytes): builtins, pipes,
 redirects, `&&`/`||`/`;`, `$VAR`, `~`, `<(...)` process
 substitution, external fallback. No python needed in the room.
+The engine also carries the demon functions: `lsh --demon <sock>`
+stays resident with virtual memory (address -> data + generation)
+and process communication (`RUN` through the pipe, status carried
+back); lsh itself is plumbing and residual, naming what does not
+close (`residual unknown-addr`, `residual unknown-op`).
 
 ## Branches
 
