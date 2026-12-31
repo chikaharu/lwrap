@@ -138,7 +138,7 @@ PROTOCOL_VERSION = "2024-11-05"
 # Newer client versions are negotiated down to this one, never echoed.
 SUPPORTED_VERSIONS = ["2024-11-05"]
 SERVER_NAME = "lwrap"
-SERVER_VERSION = "1.26.0"
+SERVER_VERSION = "1.27.0"
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 BUILDER = os.path.join(HERE, "sf_builder.py")
@@ -1683,6 +1683,65 @@ def tool_mecab(args):
             info, False)
 
 
+# lwrap_replay (1.27.0): parallel replay instances inside a room.
+# Mechanism from the 2026-12-31 operator-jev week replay: the house
+# (input ledger + classifier) is copied onto the room floor, N replay
+# instances run in parallel sessions, and each input is judged with
+# its input-moment environment restored (previous inputs in the same
+# chat, timestamp, attachment channel). A shard that dies with
+# roomscope timer_lost (exit 125) is retried once, alone.
+# ------------------------------------------------------------------
+
+def tool_replay(args):
+    import concurrent.futures as _cf
+    import time as _time
+    room = args.get("room")
+    if not room:
+        return ("missing_argument: room", None, True)
+    script = str(args.get("script") or
+                 "/work/replay-house/replay_instance.py")
+    python = str(args.get("python") or "/opt/python/bin/python3")
+    try:
+        shards = int(args.get("shards") or 4)
+    except (TypeError, ValueError):
+        return ("bad_argument: shards must be an integer", None, True)
+    if not 1 <= shards <= 8:
+        return ("bad_argument: shards must be 1..8", None, True)
+    def one(shard):
+        cmd = [python, script, str(shard), str(shards)]
+        if args.get("input"):
+            cmd.append(str(args["input"]))
+        text, info, is_err = tool_run(
+            {"room": room, "command": cmd,
+             "timeout_sec": args.get("timeout_sec") or 60})
+        retried = False
+        if is_err or (info or {}).get("exit_code") == 125:
+            retried = True
+            text, info, is_err = tool_run(
+                {"room": room, "command": cmd,
+                 "timeout_sec": args.get("timeout_sec") or 60})
+        return {"shard": shard, "retried": retried,
+                "exit_code": (info or {}).get("exit_code"),
+                "stdout": (info or {}).get("stdout", text or ""),
+                "error": text if is_err else None}
+    t0 = _time.time()
+    with _cf.ThreadPoolExecutor(max_workers=shards) as ex:
+        results = list(ex.map(one, range(shards)))
+    wall = round(_time.time() - t0, 3)
+    failed = [r["shard"] for r in results
+              if r["error"] or r["exit_code"] not in (0, None)]
+    info = {"room": room, "script": script, "shards": shards,
+            "wall_sec": wall, "failed_shards": failed,
+            "results": results}
+    lines = ["replay room=%s shards=%d wall=%.3fs failed=%s"
+             % (room, shards, wall, failed)]
+    for r in results:
+        lines.append("shard %d rc=%s retried=%s %s" % (
+            r["shard"], r["exit_code"], r["retried"],
+            (r["stdout"] or "").strip()))
+    return ("\n".join(lines), info, bool(failed))
+
+
 def tool_put(args):
     rootfs, err = resolve_rootfs(args)
     if err:
@@ -2880,6 +2939,41 @@ TOOLS = [
         },
         "handler": tool_mecab,
     },
+    {
+        "name": "lwrap_replay",
+        "description": "Run parallel replay instances inside a room: "
+                       "the house (input ledger + classifier) sits on "
+                       "the room floor, N instances shard the inputs "
+                       "and each input is judged with its input-moment "
+                       "environment restored (previous inputs in the "
+                       "same chat, timestamp, attachment channel). "
+                       "A shard dying with roomscope timer_lost "
+                       "(exit 125) is retried once. Default script "
+                       "/work/replay-house/replay_instance.py, "
+                       "default 4 shards (1..8).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "room": {"type": "string",
+                         "description": "Room alias."},
+                "script": {"type": "string",
+                           "description": "Replay instance script "
+                                          "inside the room."},
+                "input": {"type": "string",
+                          "description": "Input ledger path inside "
+                                         "the room."},
+                "shards": {"type": "integer",
+                           "description": "Parallel instances "
+                                          "(default 4, 1..8)."},
+                "python": {"type": "string",
+                           "description": "Python inside the room."},
+                "timeout_sec": {"type": "integer",
+                                "description": "Per-shard timeout."},
+            },
+            "required": ["room"],
+        },
+        "handler": tool_replay,
+    },
 ]
 
 TOOL_BY_NAME = {t["name"]: t for t in TOOLS}
@@ -3055,6 +3149,13 @@ _TOOL_META = {
                  "distinct": "integer"},
                 ["mode", "engine", "tokens", "token_count",
                  "keywords", "keyword_count", "distinct"])),
+    "lwrap_replay": (
+        _ann("Parallel replay instances in a room", False, False, True),
+        _schema({"room": "string", "script": "string",
+                 "shards": "integer", "wall_sec": "number",
+                 "failed_shards": "array", "results": "array"},
+                ["room", "script", "shards", "wall_sec",
+                 "failed_shards", "results"])),
     "lwrap_query": (
         _ann("Ask a room (read-only queries)", True, False, True),
         _schema({}, [])),

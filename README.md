@@ -8,7 +8,7 @@ directory you provide.
 put and get files, and inspect a room without entering it. It is exposed
 over the Model Context Protocol (stdio, newline-delimited JSON-RPC 2.0,
 protocol 2024-11-05) by `mcp_server.py`, which is **Python stdlib only** —
-no MCP SDK required. Server version 1.26.0, 18 tools.
+no MCP SDK required. Server version 1.27.0, 19 tools.
 
 The room launcher itself is a tiny generated sandbox: a builder
 (`sf_builder.py`) takes a spec (`spec_lwrap.json`) declaring a room's
@@ -59,6 +59,7 @@ directory you can view.
 | `lwrap_rollback8` / `lwrap_drop8` / `lwrap_defrag` | Roll back by compensating generations / tombstone a line / fold a record chain |
 | `lwrap_regex` | Regex matching over text (optional engine, see below) |
 | `lwrap_mecab` | MeCab morphological decomposition (optional engine, see below) |
+| `lwrap_replay` | Parallel replay instances in a room, each input judged with its input-moment environment restored |
 
 File tools are carried by small resident ELFs under `residents/bin/`
 (9 binaries, 119,392 bytes total; sources beside them in `residents/`).
@@ -66,6 +67,17 @@ Before a file-tool call the server stamps the bundle into
 `<rootfs>/resident/`, so a `resident` directory appears at the room's
 root. Paths are room-absolute and containment is enforced on the
 resolved real path.
+
+## Replay
+
+`lwrap_replay` runs parallel replay instances inside a room. The house
+(input ledger + classifier) sits on the room floor; N instances
+(default 4, 1..8) shard the inputs, and each input is judged with its
+input-moment environment restored: previous inputs in the same chat,
+timestamp, and attachment channel. A shard that dies with roomscope
+`timer_lost` (exit 125) is retried once. The default script is
+`/work/replay-house/replay_instance.py`; a reference instance ships in
+`examples/replay_instance.py`.
 
 ## Optional engines
 
