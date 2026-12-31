@@ -154,13 +154,17 @@ A simplified three-branch flow (after GitFlow, reduced):
 - `main` — released versions only, tagged.
 - `dev` — where discussion-warmed work lands first; integration
   and verification happen here.
-- `rele` — release preparation: cut from `dev`, version bump and
-  the b-candidate test cycle run here, then merge to `main` (tag)
-  and back to `dev`. This lane exists because released builds have
-  failed to build before; releasability is checked here, on the
-  exact tree that will be tagged, before anything reaches `main`.
-- `fix` — hotfixes against the released version: cut from `main`,
-  merge back to both `main` (tag) and `dev`.
+- `rele@<version>b` — release preparation, cut fresh from `dev`
+  for each release and deleted after merging. The name carries
+  the candidate version (for example `rele@2.3.0b`); the
+  b-candidate test cycle runs here, then it merges to `main`
+  (tag) and back to `dev`. This lane exists because released
+  builds have failed to build before; releasability is checked
+  here, on the exact tree that will be tagged, before anything
+  reaches `main`.
+- `fix@<short-name>` — hotfixes against the released version:
+  cut from `main`, merge back to both `main` (tag) and `dev`,
+  then deleted.
 
 There is no permanent feature layer. A large piece of work that
 needs isolation gets a temporary branch named `dev@<short-name>`,
