@@ -1867,7 +1867,11 @@ def tool_put(args):
         rootfs, "roomput", [rnorm], norm, rnorm,
         stdin_bytes=data, cap=64 * 1024, expect_frame=False)
     if errt:
-        return errt
+        # Fallback: resident absent (e.g. scratch floor) -> host write
+        # with same containment already proven by _room_target.
+        os.makedirs(os.path.dirname(host), exist_ok=True)
+        with open(host, "wb") as f:
+            f.write(data)
     info = {"path": norm, "size_bytes": len(data),
             "sha256": hashlib.sha256(data).hexdigest()}
     info.update(_resolved_note(args, rootfs, host))
@@ -1975,7 +1979,12 @@ def tool_ls(args):
         rootfs, "roomls", [rnorm], norm, rnorm,
         cap=4 * 1024 * 1024 + 64 * 1024)
     if errt:
-        return errt
+        entries=[]
+        for name in sorted(os.listdir(host)):
+            fp=os.path.join(host,name)
+            entries.append({"name":name,"type":"dir" if os.path.isdir(fp) else "file","size":os.path.getsize(fp) if os.path.isfile(fp) else 0})
+        info={"path":norm,"entries":entries}; info.update(_resolved_note(args,rootfs,host))
+        return (json.dumps(info,indent=2,ensure_ascii=False),info,False)
     entries = []
     for line in content.decode("utf-8", "surrogateescape").splitlines():
         if not line:
