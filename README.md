@@ -152,10 +152,10 @@ is not reset to zero (for example `2.2.0b3` passing becomes the
 A simplified three-branch flow (after GitFlow, reduced):
 
 - `main` — released versions only, tagged. In our address
-  notation this is `/`, the depth-0 interface; git forbids `/`
-  as a branch name, so `main` is its alias. `dev` is `/dev`,
-  temporary branches are `/dev@<name>`, `/rele@<version>b`,
-  `/fix@<name>` — depth 1 or more, always.
+  notation this is `~`, home, the depth-0 interface; git forbids
+  `~` as a branch name, so `main` is its alias. `dev` is `~/dev`,
+  temporary branches are `~/dev@<name>`, `~/rele@<version>b`,
+  `~/fix@<name>` — depth 1 or more, always.
 - `dev` — where discussion-warmed work lands first; integration
   and verification happen here.
 - `rele@<version>b` — release preparation, cut fresh from `dev`
