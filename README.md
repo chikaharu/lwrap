@@ -156,7 +156,9 @@ A simplified three-branch flow (after GitFlow, reduced):
   and verification happen here.
 - `rele` — release preparation: cut from `dev`, version bump and
   the b-candidate test cycle run here, then merge to `main` (tag)
-  and back to `dev`.
+  and back to `dev`. This lane exists because released builds have
+  failed to build before; releasability is checked here, on the
+  exact tree that will be tagged, before anything reaches `main`.
 - `fix` — hotfixes against the released version: cut from `main`,
   merge back to both `main` (tag) and `dev`.
 
