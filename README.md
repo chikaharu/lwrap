@@ -8,7 +8,7 @@ directory you provide.
 put and get files, and inspect a room without entering it. It is exposed
 over the Model Context Protocol (stdio, newline-delimited JSON-RPC 2.0,
 protocol 2024-11-05) by `mcp_server.py`, which is **Python stdlib only** —
-no MCP SDK required. Server version 5.3.1, 19 tools.
+no MCP SDK required. Server version 5.4.1, 19 tools.
 
 The room launcher itself is a tiny generated sandbox: a builder
 (`sf_builder.py`) takes a spec (`spec_lwrap.json`) declaring a room's
@@ -144,7 +144,7 @@ backward-compatible features, patch for small fixes. Patch
 candidates iterate as `b1`, `b2`, `b3`, ...; when the full test
 suite passes and the b suffix is removed, the minor version also
 increments and the b number becomes the patch number; the patch
-is not reset to zero (for example `5.3.1b3` passing becomes the
+is not reset to zero (for example `5.4.1b3` passing becomes the
 `2.3.3` release).
 
 ## 3.0.0 integration
@@ -237,3 +237,11 @@ E†と文脈パケットを自己随伴極にし、異対随伴対にする。�
 - context-pair.ilnk E-dagger/context hetero-adjoint pair
 - Python excluded absolutely. ilnk executable, blnk library-like, lnkb static.
 - Shipped lsh needs musl loader /lib/ld-musl-x86_64.so.1.
+
+## How to use
+
+1. Download `lwrap.tar.ilnk` (8 bytes) from the release.
+2. Execute the ilnk with an LNK engine; it expands the kernels by address.
+3. Start from `bundle.ilnk` / `carrier.ilnk`, then `interface.ilnk` for the resident session.
+4. Run tests with `test-harness.ilnk` before release; b0 means complete pass, bN means N failures.
+5. Fix on `fix%`, release on `rele%`. rele is main.
