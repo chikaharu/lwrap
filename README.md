@@ -147,6 +147,16 @@ increments and the b number becomes the patch number; the patch
 is not reset to zero (for example `2.2.0b3` passing becomes the
 `2.3.3` release).
 
+## Embedded lsh
+
+`lwrap_run` with `shell: "lsh"` installs the bundled bash-like
+Link shell (`lsh.py`, 7,318 bytes: builtins, pipes, redirects,
+`&&`/`||`/`;`, `$VAR`, `~`, `<(...)` process substitution) into
+the room at `/bin/lsh.py` and runs the command line through it,
+so a room with no shell still has one. It needs a python in the
+room (`/opt/python/bin/python3`, `/usr/bin/python3` or
+`/bin/python3`); absence is the named refusal `lsh_no_python`.
+
 ## Branches
 
 Simplified GitFlow: three lanes, no permanent feature layer.
