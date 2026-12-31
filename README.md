@@ -159,3 +159,7 @@ A simplified three-branch flow (after GitFlow, reduced):
   and back to `dev`.
 - `fix` — hotfixes against the released version: cut from `main`,
   merge back to both `main` (tag) and `dev`.
+
+There is no permanent feature layer. A large piece of work that
+needs isolation gets a temporary branch named `dev@<short-name>`,
+cut from `dev` and merged back to `dev` when verified.
