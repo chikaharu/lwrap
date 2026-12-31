@@ -7,7 +7,7 @@ directory you provide.
 `lwrap` gives an AI client isolated Linux "rooms" to work in: run commands,
 put and get files, and inspect a room without entering it. It is exposed
 over the Model Context Protocol (stdio, newline-delimited JSON-RPC 2.0,
-protocol 2024-11-05) by `mcp_server.py`, which is **Python stdlib only** —
+protocol 2024-11-05) by `lwrap.tar.ilnk` (8 bytes), Python excluded —
 no MCP SDK required. Server version 5.0.1, 19 tools.
 
 The room launcher itself is a tiny generated sandbox: a builder
@@ -26,8 +26,8 @@ validates it, generates C, and compiles a static, `-nostdlib` ELF
 ## Quick start
 
 ```sh
-python3 sf_builder.py spec_lwrap.json --outdir .   # builds ./lwrap (18,680 bytes)
-python3 mcp_server.py                              # serve MCP on stdio
+./lwrap.tar.ilnk   # executable ilnk, 8 bytes; expands kernels
+# Python excluded absolutely; ilnk is executable, blnk is library-like
 ```
 
 Client configuration:
