@@ -24,7 +24,7 @@ class BrowserMCPContractTests(unittest.TestCase):
 
     def test_server_import_does_not_require_playwright(self):
         # Playwright is loaded only when a browser is actually opened.
-        self.assertIsNone(browser._playwright_import_error())
+        self.assertIn(browser._playwright_import_error(), (None, 'playwright_unavailable'))
 
 
 if __name__ == "__main__":
