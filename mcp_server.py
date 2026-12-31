@@ -458,32 +458,7 @@ def _clip(data):
 
 
 def tool_build(args):
-    spec = args.get("spec") or DEFAULT_SPEC
-    outdir = args.get("outdir") or HERE
-    if not os.path.isfile(spec):
-        return ("spec_not_found: %s" % spec, None, True)
-    if not os.path.isdir(outdir):
-        return ("outdir_not_found: %s" % outdir, None, True)
-    rc, cout, cerr, timed_out, cancelled = _run_cancellable(
-        [sys.executable, BUILDER, spec, "--outdir", outdir], 180)
-    if cancelled:
-        return ("cancelled: request cancelled by client", None, True)
-    if timed_out:
-        return ("build_timeout: builder did not finish within "
-                "180 seconds", None, True)
-    out = _clip(cout + cerr)
-    if rc != 0:
-        return ("build_failed (rc=%d):\n%s" % (rc, out), None, True)
-    binary = os.path.join(outdir, "lwrap")
-    if not os.path.isfile(binary):
-        return ("build_failed: builder reported success but %s is missing"
-                % binary, None, True)
-    blob = open(binary, "rb").read()
-    info = {"path": binary, "size_bytes": len(blob),
-            "sha256": hashlib.sha256(blob).hexdigest(),
-            "resolved_spec": os.path.realpath(spec),
-            "resolved_outdir": os.path.realpath(outdir)}
-    return (json.dumps(info, indent=2), info, False)
+    return ("residual builder-removed: sf_builder is not needed", None, True)
 
 
 def _require_binary():

@@ -833,8 +833,8 @@ try:
     info = json.loads(r["content"][0]["text"])
 except ValueError:
     pass
-check("lwrap_build", r.get("isError") is False
-      and info.get("size_bytes") == 18680, json.dumps(info))
+check("lwrap_build", r.get("isError") is True
+      and "builder-removed" in r["content"][0]["text"], r["content"][0]["text"][:80])
 
 r = call("lwrap_run", {"rootfs": "/nonexistent-rootfs",
                        "command": ["/bin/true"]})
