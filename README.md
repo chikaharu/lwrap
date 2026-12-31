@@ -8,7 +8,7 @@ directory you provide.
 put and get files, and inspect a room without entering it. It is exposed
 over the Model Context Protocol (stdio, newline-delimited JSON-RPC 2.0,
 protocol 2024-11-05) by `mcp_server.py`, which is **Python stdlib only** —
-no MCP SDK required. Server version 5.1.1, 19 tools.
+no MCP SDK required. Server version 5.3.1, 19 tools.
 
 The room launcher itself is a tiny generated sandbox: a builder
 (`sf_builder.py`) takes a spec (`spec_lwrap.json`) declaring a room's
@@ -144,7 +144,7 @@ backward-compatible features, patch for small fixes. Patch
 candidates iterate as `b1`, `b2`, `b3`, ...; when the full test
 suite passes and the b suffix is removed, the minor version also
 increments and the b number becomes the patch number; the patch
-is not reset to zero (for example `5.1.1b3` passing becomes the
+is not reset to zero (for example `5.3.1b3` passing becomes the
 `2.3.3` release).
 
 ## 3.0.0 integration
@@ -217,3 +217,23 @@ Branch names carry their target first, then the lane:
 ## ilnk / blnk
 
 ilnk is executable. blnk is library-like. lnkb is static.
+
+## fix and rele loop
+
+fix%で直し、rele%で出す。releがmainに相当する。devとmainは不要。
+
+## Version
+
+key%value。バージョンはkey。リリース前パッチは1b1形式、bNはN個fail、b0は完全pass。リリース前に必ずテスト実行し、b0でなければreleでbを削除できない。
+
+## Context pair
+
+E†と文脈パケットを自己随伴極にし、異対随伴対にする。入力復元は小さい実測で最大誤差4.4e-16。
+
+## Entry points
+
+- lwrap.tar.ilnk executable, 8 bytes
+- test-harness.ilnk future random forest, harsh usage
+- context-pair.ilnk E-dagger/context hetero-adjoint pair
+- Python excluded absolutely. ilnk executable, blnk library-like, lnkb static.
+- Shipped lsh needs musl loader /lib/ld-musl-x86_64.so.1.
