@@ -1759,13 +1759,13 @@ def tool_replay(args):
         if args.get("input"):
             cmd.append(str(args["input"]))
         text, info, is_err = tool_run(
-            {"room": room, "command": cmd,
+            {"room": room, "command": cmd, "net": args.get("net"),
              "timeout_sec": args.get("timeout_sec") or 60})
         retried = False
         if is_err or (info or {}).get("exit_code") == 125:
             retried = True
             text, info, is_err = tool_run(
-                {"room": room, "command": cmd,
+                {"room": room, "command": cmd, "net": args.get("net"),
                  "timeout_sec": args.get("timeout_sec") or 60})
         return {"shard": shard, "retried": retried,
                 "exit_code": (info or {}).get("exit_code"),
