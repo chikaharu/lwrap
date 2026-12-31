@@ -8,7 +8,7 @@ directory you provide.
 put and get files, and inspect a room without entering it. It is exposed
 over the Model Context Protocol (stdio, newline-delimited JSON-RPC 2.0,
 protocol 2024-11-05) by `mcp_server.py`, which is **Python stdlib only** —
-no MCP SDK required. Server version 2.1.0, 19 tools.
+no MCP SDK required. Server version 2.2.0, 19 tools.
 
 The room launcher itself is a tiny generated sandbox: a builder
 (`sf_builder.py`) takes a spec (`spec_lwrap.json`) declaring a room's
@@ -42,7 +42,7 @@ Rooms are registered by alias in `rooms.json` (see `rooms.example.json`):
 a `rootfs` entry is a room you can run in; a `dir` entry is a room
 directory you can view.
 
-## Tools (18)
+## Tools (19)
 
 | Tool | What it does |
 |------|--------------|
@@ -136,3 +136,11 @@ dropped on this transport. The routing and auth gate also ship as a static LNK b
 
 Dual licensed under MIT OR Apache-2.0, at your option.
 See LICENSE, LICENSE-MIT and LICENSE-APACHE.
+
+## Versioning
+
+Semantic versioning: major for breaking changes, minor for
+backward-compatible features, patch for small fixes. A release
+candidate carries a `b1` suffix (for example `2.2.1b1`); when the
+full test suite passes, the suffix is removed and that version
+becomes the release.

@@ -138,7 +138,7 @@ PROTOCOL_VERSION = "2024-11-05"
 # Newer client versions are negotiated down to this one, never echoed.
 SUPPORTED_VERSIONS = ["2024-11-05"]
 SERVER_NAME = "lwrap"
-SERVER_VERSION = "2.1.0"
+SERVER_VERSION = "2.2.0"
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 BUILDER = os.path.join(HERE, "sf_builder.py")
@@ -653,7 +653,7 @@ def tool_run(args):
     _local = _net is True or str(_net).lower() in ("local", "isolated")
     if _local:
         argv.append("--net")
-    elif os.environ.get("LWRAP_NET_ENV", "1") != "0":
+    elif os.environ.get("LWRAP_NET_ENV", "1") != "0" and os.path.isdir(rootfs):
         _proxy = ["%s=%s" % (k, os.environ[k]) for k in
                   ("http_proxy", "https_proxy", "HTTP_PROXY",
                    "HTTPS_PROXY", "all_proxy", "ALL_PROXY",

@@ -88,12 +88,12 @@ tools = request("tools/list").get("result", {}).get("tools", [])
 check("tools/list metadata", all(
     "readOnlyHint" in (t.get("annotations") or {})
     and (t.get("outputSchema") or {}).get("type") == "object"
-    for t in tools) and len(tools) == 18,
+    for t in tools) and len(tools) == 19,
       "annotations+outputSchema on %d tools" % len(tools))
 check("tools/list", sorted(t["name"] for t in tools)
       == ["lwrap_build", "lwrap_defrag", "lwrap_drop8", "lwrap_get",
           "lwrap_ls", "lwrap_mecab", "lwrap_put", "lwrap_query", "lwrap_read",
-          "lwrap_read8", "lwrap_regex", "lwrap_rm", "lwrap_rollback8", "lwrap_rooms",
+          "lwrap_read8", "lwrap_regex", "lwrap_replay", "lwrap_rm", "lwrap_rollback8", "lwrap_rooms",
           "lwrap_run", "lwrap_store8", "lwrap_view", "lwrap_write8"],
       ",".join(t["name"] for t in tools))
 
