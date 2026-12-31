@@ -151,11 +151,10 @@ is not reset to zero (for example `2.2.0b3` passing becomes the
 
 A simplified three-branch flow (after GitFlow, reduced):
 
-- `main` — released versions only, tagged. In our address
-  notation this is `~`, home, the depth-0 interface; git forbids
-  `~` as a branch name, so `main` is its alias. `dev` is `~/dev`,
-  temporary branches are `~/dev@<name>`, `~/rele@<version>b`,
-  `~/fix@<name>` — depth 1 or more, always.
+- `@` — released versions only, tagged. The depth-0 interface,
+  home itself; the branch is literally named `@`. Everything
+  else is depth 1 or more: `dev`, `dev@<name>`,
+  `rele@<version>b`, `fix@<name>`.
 - `dev` — where discussion-warmed work lands first; integration
   and verification happen here.
 - `rele@<version>b` — release preparation, cut fresh from `dev`
@@ -165,9 +164,9 @@ A simplified three-branch flow (after GitFlow, reduced):
   (tag) and back to `dev`. This lane exists because released
   builds have failed to build before; releasability is checked
   here, on the exact tree that will be tagged, before anything
-  reaches `main`.
+  reaches `@`.
 - `fix@<short-name>` — hotfixes against the released version:
-  cut from `main`, merge back to both `main` (tag) and `dev`,
+  cut from `@`, merge back to both `@` (tag) and `dev`,
   then deleted.
 
 There is no permanent feature layer. A large piece of work that
