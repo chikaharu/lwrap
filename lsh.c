@@ -252,7 +252,7 @@ static int run_line(char *line){
      QUIT            -> BYE
 */
 #define VMEM_MAX 256
-static struct { char *addr; char *data; long generation; } vmem[VMEM_MAX];
+static struct { char *addr; char *data; long generation; long bytes; } vmem[VMEM_MAX];
 static long demon_generation;
 
 static char *escape_out(const char *s){
@@ -289,7 +289,11 @@ static void demon_handle(int fd){
             const char *addr=line+4; int found=0;
             for(int i=0;i<VMEM_MAX;i++)
                 if(vmem[i].addr&&!strcmp(vmem[i].addr,addr)){
-                    fprintf(out,"DATA %s\n",vmem[i].data); found=1; break; }
+                    if(!strcmp(addr,"kernel"))
+                        fprintf(out,"DATA kernel bytes=%zu generation=%ld\n",
+                                vmem[i].bytes,vmem[i].generation);
+                    else fprintf(out,"DATA %s\n",vmem[i].data);
+                    found=1; break; }
             if(!found) fprintf(out,"residual unknown-addr %s\n",addr);
         } else if(!strncmp(line,"RUN ",4)){
             /* capture stdout of the line through a pipe */
@@ -319,6 +323,32 @@ static void demon_handle(int fd){
     free(line); fclose(in); fclose(out);
 }
 
+
+/* Bootloader in the engine (2026-12-31): the LNK binary engine
+   includes a bootloader. It loads a kernel (.blnk, LNKR5) into
+   virtual memory at address "kernel", verifies the header, and
+   only then starts the demon. The kernel is not ELF; the ELF is
+   the carrier, the bootloader is the connection point. */
+static int boot_kernel(const char *path){
+    FILE *f=fopen(path,"rb");
+    if(!f){ fprintf(stderr,"residual boot-kernel-missing %s\n",path); return 1; }
+    fseek(f,0,SEEK_END); long n=ftell(f); fseek(f,0,SEEK_SET);
+    char *data=malloc(n+1);
+    if(fread(data,1,n,f)!=(size_t)n){ fclose(f);
+        fprintf(stderr,"residual boot-kernel-short-read %s\n",path); return 1; }
+    fclose(f); data[n]=0;
+    if(n<5||memcmp(data,"LNKR5",5)){
+        fprintf(stderr,"residual boot-kernel-bad-header %s\n",path);
+        free(data); return 1; }
+    demon_generation++;
+    vmem[0].addr=xstrdup("kernel");
+    vmem[0].data=data; /* raw kernel bytes, length in generation line */
+    vmem[0].generation=demon_generation; vmem[0].bytes=n;
+    fprintf(stderr,"boot bound: kernel=%s bytes=%ld header=LNKR5 generation=%ld\n",
+            path,n,demon_generation);
+    return 0;
+}
+
 static int demon_serve(const char *path){
     signal(SIGPIPE,SIG_IGN);
     int srv=socket(AF_UNIX,SOCK_STREAM,0);
@@ -346,6 +376,9 @@ static int demon_client(const char *path, const char *request){
 }
 
 int main(int argc, char **argv){
+    if(argc>4&&!strcmp(argv[1],"--boot")&&!strcmp(argv[3],"--demon")){
+        if(boot_kernel(argv[2])) return 1;
+        return demon_serve(argv[4]); }
     if(argc>2&&!strcmp(argv[1],"--demon")) return demon_serve(argv[2]);
     if(argc>3&&!strcmp(argv[1],"--connect")) return demon_client(argv[2],argv[3]);
     if(argc>2&&!strcmp(argv[1],"-c")) return run_line(argv[2]);
