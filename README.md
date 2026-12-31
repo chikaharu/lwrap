@@ -151,8 +151,9 @@ is not reset to zero (for example `2.2.0b3` passing becomes the
 
 A simplified three-branch flow (after GitFlow, reduced):
 
-- `@` — released versions only, tagged. The depth-0 interface,
-  home itself; the branch is literally named `@`. Everything
+- `#` — released versions only, tagged. The depth-0 interface,
+  home itself; the branch is literally named `#` and is the
+  default branch. Everything
   else is depth 1 or more: `dev`, `dev@<name>`,
   `rele@<version>b`, `fix@<name>`.
 - `dev` — where discussion-warmed work lands first; integration
@@ -164,9 +165,9 @@ A simplified three-branch flow (after GitFlow, reduced):
   (tag) and back to `dev`. This lane exists because released
   builds have failed to build before; releasability is checked
   here, on the exact tree that will be tagged, before anything
-  reaches `@`.
+  reaches `#`.
 - `fix@<short-name>` — hotfixes against the released version:
-  cut from `@`, merge back to both `@` (tag) and `dev`,
+  cut from `#`, merge back to both `#` (tag) and `dev`,
   then deleted.
 
 There is no permanent feature layer. A large piece of work that
