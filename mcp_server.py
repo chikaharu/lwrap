@@ -133,6 +133,10 @@ import sys
 import threading
 import time
 
+from browser.tools import (tool_browser_open, tool_browser_navigate,
+    tool_browser_inspect, tool_browser_click, tool_browser_type,
+    tool_browser_screenshot, tool_browser_close, tool_browser_sessions)
+
 PROTOCOL_VERSION = "2024-11-05"
 # The server names only the protocol version it actually implements.
 # Newer client versions are negotiated down to this one, never echoed.
@@ -3078,6 +3082,71 @@ TOOLS = [
         },
         "handler": tool_replay,
     },
+
+    {
+        "name": "browser_open",
+        "description": "Open an allow-listed HTTPS web chat in a persistent Chromium session. Login is performed by the user in the browser session; profile data remains on the lwrap host.",
+        "inputSchema": {"type": "object", "properties": {
+            "session": {"type": "string"}, "url": {"type": "string"}
+        }, "required": ["session", "url"]},
+        "handler": tool_browser_open,
+    },
+    {
+        "name": "browser_navigate",
+        "description": "Navigate an existing browser session to an allow-listed HTTPS URL.",
+        "inputSchema": {"type": "object", "properties": {
+            "session": {"type": "string"}, "url": {"type": "string"}
+        }, "required": ["session", "url"]},
+        "handler": tool_browser_navigate,
+    },
+    {
+        "name": "browser_inspect",
+        "description": "Inspect the current page title, URL, visible text, buttons and input fields.",
+        "inputSchema": {"type": "object", "properties": {
+            "session": {"type": "string"}, "max_text": {"type": "integer"}
+        }, "required": ["session"]},
+        "handler": tool_browser_inspect,
+    },
+    {
+        "name": "browser_click",
+        "description": "Click an exact accessible button or link name in a browser session.",
+        "inputSchema": {"type": "object", "properties": {
+            "session": {"type": "string"}, "role": {"type": "string"},
+            "label": {"type": "string"}
+        }, "required": ["session", "label"]},
+        "handler": tool_browser_click,
+    },
+    {
+        "name": "browser_type",
+        "description": "Fill a page field selected by CSS selector. Optionally press Enter after filling.",
+        "inputSchema": {"type": "object", "properties": {
+            "session": {"type": "string"}, "selector": {"type": "string"},
+            "text": {"type": "string"}, "submit": {"type": "boolean"}
+        }, "required": ["session", "selector", "text"]},
+        "handler": tool_browser_type,
+    },
+    {
+        "name": "browser_screenshot",
+        "description": "Capture the current browser viewport as PNG base64.",
+        "inputSchema": {"type": "object", "properties": {
+            "session": {"type": "string"}
+        }, "required": ["session"]},
+        "handler": tool_browser_screenshot,
+    },
+    {
+        "name": "browser_close",
+        "description": "Close a browser session. Its persistent profile remains on disk for the next open.",
+        "inputSchema": {"type": "object", "properties": {
+            "session": {"type": "string"}
+        }, "required": ["session"]},
+        "handler": tool_browser_close,
+    },
+    {
+        "name": "browser_sessions",
+        "description": "List browser sessions currently active in this lwrap MCP process.",
+        "inputSchema": {"type": "object", "properties": {}},
+        "handler": tool_browser_sessions,
+    },
 ]
 
 TOOL_BY_NAME = {t["name"]: t for t in TOOLS}
@@ -3270,6 +3339,43 @@ _TOOL_META = {
                       "fold_removed": "boolean"}, **_RESOLVED),
                 ["path", "removed_bytes", "fold_removed",
                  "resolved_rootfs", "resolved_path"])),
+
+    "browser_open": (
+        _ann("Open browser session", False, False, False),
+        _schema({"session": "string", "url": "string", "title": "string",
+                 "text": "string", "buttons": "array", "fields": "array"},
+                ["session", "url", "title", "text", "buttons", "fields"])),
+    "browser_navigate": (
+        _ann("Navigate browser session", False, False, False),
+        _schema({"session": "string", "url": "string", "title": "string",
+                 "text": "string", "buttons": "array", "fields": "array"},
+                ["session", "url", "title", "text", "buttons", "fields"])),
+    "browser_inspect": (
+        _ann("Inspect browser page", True, False, True),
+        _schema({"session": "string", "url": "string", "title": "string",
+                 "text": "string", "buttons": "array", "fields": "array"},
+                ["session", "url", "title", "text", "buttons", "fields"])),
+    "browser_click": (
+        _ann("Click browser control", False, True, False),
+        _schema({"session": "string", "url": "string", "title": "string",
+                 "text": "string", "buttons": "array", "fields": "array"},
+                ["session", "url", "title", "text", "buttons", "fields"])),
+    "browser_type": (
+        _ann("Fill browser field", False, True, False),
+        _schema({"session": "string", "url": "string", "submitted": "boolean"},
+                ["session", "url", "submitted"])),
+    "browser_screenshot": (
+        _ann("Capture browser viewport", True, False, True),
+        _schema({"session": "string", "url": "string", "image_base64": "string"},
+                ["session", "url", "image_base64"])),
+    "browser_close": (
+        _ann("Close browser session", False, False, True),
+        _schema({"session": "string", "closed": "boolean"},
+                ["session", "closed"])),
+    "browser_sessions": (
+        _ann("List browser sessions", True, False, True),
+        _schema({"sessions": "array"}, ["sessions"])),
+
 }
 
 for _tool in TOOLS:
