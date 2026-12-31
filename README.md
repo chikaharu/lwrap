@@ -213,3 +213,7 @@ Branch names carry their target first, then the lane:
   from `%`, merge back to both `%` (tag) and `@dev`, then
   deleted.
 
+
+## ilnk / blnk
+
+ilnk is executable. blnk is library-like. lnkb is static.
