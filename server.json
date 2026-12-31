@@ -3,7 +3,7 @@
   "name": "io.github.chikaharu/lwrap",
   "title": "lwrap",
   "description": "Isolated Linux rooms for AI clients: run, put/get, inspect, replay. 19 tools, stdlib-only server.",
-  "version": "2.2.0",
+  "version": "3.0.0b1",
   "repository": {
     "url": "https://github.com/chikaharu/lwrap",
     "source": "github"
@@ -11,7 +11,7 @@
   "packages": [
     {
       "registryType": "mcpb",
-      "identifier": "https://github.com/chikaharu/lwrap/releases/download/v2.2.0/lwrap-2.2.0-linux-x86_64.mcpb",
+      "identifier": "https://github.com/chikaharu/lwrap/releases/download/v3.0.0b1/lwrap-3.0.0b1-linux-x86_64.mcpb",
       "fileSha256": "9469513535c16160ba64504310fc438add4272aa5686db2898cd4a239fcaf658",
       "transport": {
         "type": "stdio"

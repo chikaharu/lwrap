@@ -138,7 +138,7 @@ PROTOCOL_VERSION = "2024-11-05"
 # Newer client versions are negotiated down to this one, never echoed.
 SUPPORTED_VERSIONS = ["2024-11-05"]
 SERVER_NAME = "lwrap"
-SERVER_VERSION = "2.2.0"
+SERVER_VERSION = "3.0.0b1"
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 BUILDER = os.path.join(HERE, "sf_builder.py")
