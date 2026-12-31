@@ -8,7 +8,7 @@ directory you provide.
 put and get files, and inspect a room without entering it. It is exposed
 over the Model Context Protocol (stdio, newline-delimited JSON-RPC 2.0,
 protocol 2024-11-05) by `mcp_server.py`, which is **Python stdlib only** —
-no MCP SDK required. Server version 3.3.1, 19 tools.
+no MCP SDK required. Server version 3.4.1, 19 tools.
 
 The room launcher itself is a tiny generated sandbox: a builder
 (`sf_builder.py`) takes a spec (`spec_lwrap.json`) declaring a room's
@@ -144,7 +144,7 @@ backward-compatible features, patch for small fixes. Patch
 candidates iterate as `b1`, `b2`, `b3`, ...; when the full test
 suite passes and the b suffix is removed, the minor version also
 increments and the b number becomes the patch number; the patch
-is not reset to zero (for example `3.3.1b3` passing becomes the
+is not reset to zero (for example `3.4.1b3` passing becomes the
 `2.3.3` release).
 
 ## 3.0.0 integration
