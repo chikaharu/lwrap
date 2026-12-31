@@ -133,12 +133,21 @@ import sys
 import threading
 import time
 
-PROTOCOL_VERSION = "2024-11-05"
-# The server names only the protocol version it actually implements.
-# Newer client versions are negotiated down to this one, never echoed.
-SUPPORTED_VERSIONS = ["2024-11-05"]
+PROTOCOL_VERSION = "2026-07-28"
+# Dual-era (2026-07-28 specification terminology): modern versions
+# carry version/identity/capabilities in per-request _meta; legacy
+# versions (2025-11-25 and earlier) establish a session with an
+# initialize handshake. By default this server speaks modern only.
+# With --legacy it also answers a request for a past version in
+# that version's behaviour; without it, a past-version request is
+# refused as UnsupportedProtocolVersionError (-32022) listing the
+# versions that are supported.
+LEGACY_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26",
+                   "2024-11-05"]
+SUPPORTED_VERSIONS = [PROTOCOL_VERSION]
+LEGACY_ENABLED = False
 SERVER_NAME = "lwrap"
-SERVER_VERSION = "2.2.0"
+SERVER_VERSION = "2.3.1"
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 BUILDER = os.path.join(HERE, "sf_builder.py")
@@ -3394,12 +3403,38 @@ def make_result(req_id, result):
     return {"jsonrpc": "2.0", "id": req_id, "result": result}
 
 
-def make_error(req_id, code, message):
-    return {"jsonrpc": "2.0", "id": req_id,
-            "error": {"code": code, "message": message}}
+def make_error(req_id, code, message, data=None):
+    error = {"code": code, "message": message}
+    if data is not None:
+        error["data"] = data
+    return {"jsonrpc": "2.0", "id": req_id, "error": error}
 
 
-def handle(request, emit=None):
+def _supported_versions(legacy):
+    return [PROTOCOL_VERSION] + (LEGACY_VERSIONS if legacy else [])
+
+
+def _unsupported_version(req_id, requested, legacy):
+    return make_error(req_id, -32022, "Unsupported protocol version",
+                      {"supported": _supported_versions(legacy),
+                       "requested": requested})
+
+
+def _modern_result(result, cacheable=False):
+    """Decorate a result in the 2026-07-28 (modern) shape."""
+    out = dict(result)
+    out["resultType"] = "complete"
+    meta = dict(out.get("_meta") or {})
+    meta["io.modelcontextprotocol/serverInfo"] = {
+        "name": SERVER_NAME, "version": SERVER_VERSION}
+    out["_meta"] = meta
+    if cacheable:
+        out["ttlMs"] = 3600000
+        out["cacheScope"] = "public"
+    return out
+
+
+def handle(request, emit=None, legacy=None):
     """Return a response dict, or None for notifications.
 
     emit, when given (serve() passes its locked writer), is the
@@ -3413,15 +3448,53 @@ def handle(request, emit=None):
     params = request.get("params") or {}
     is_notification = "id" not in request
 
+    if legacy is None:
+        legacy = LEGACY_ENABLED
+    meta_in = params.get("_meta") or {}
+    requested = meta_in.get("io.modelcontextprotocol/protocolVersion")
     if method == "initialize":
+        # Legacy handshake. Answered in the requested past
+        # version's behaviour only when --legacy is on; otherwise
+        # refused by name, listing what is supported.
         client_version = params.get("protocolVersion")
-        version = (client_version if client_version in SUPPORTED_VERSIONS
-                   else PROTOCOL_VERSION)
-        return make_result(req_id, {
-            "protocolVersion": version,
-            "capabilities": {"tools": {}, "prompts": {}},
-            "serverInfo": {"name": SERVER_NAME, "version": SERVER_VERSION},
-        })
+        if legacy and client_version in LEGACY_VERSIONS:
+            return make_result(req_id, {
+                "protocolVersion": client_version,
+                "capabilities": {"tools": {}, "prompts": {}},
+                "serverInfo": {"name": SERVER_NAME,
+                               "version": SERVER_VERSION},
+            })
+        return _unsupported_version(req_id, client_version, legacy)
+    if method == "server/discover":
+        return make_result(req_id, _modern_result({
+            "supportedVersions": _supported_versions(legacy),
+            "capabilities": {"tools": {}, "prompts": {},
+                             "extensions": {}},
+            "instructions": "Isolated Linux rooms: run commands, "
+                            "put/get files, inspect a room. "
+                            "Past protocol versions are answered "
+                            "only when the server is started "
+                            "with --legacy.",
+        }, cacheable=True))
+    # Era of this request: modern when it names the modern
+    # version (or names none and legacy is off); legacy when it
+    # names a past version and --legacy is on, or names none and
+    # --legacy is on (a legacy session after initialize).
+    if requested == PROTOCOL_VERSION:
+        modern = True
+    elif requested in LEGACY_VERSIONS:
+        if not legacy:
+            return _unsupported_version(req_id, requested, legacy)
+        modern = False
+    elif requested is None:
+        modern = not legacy
+    else:
+        return _unsupported_version(req_id, requested, legacy)
+
+    def result_of(result, cacheable=False):
+        return make_result(
+            req_id, _modern_result(result, cacheable) if modern
+            else result)
     if method == "notifications/cancelled":
         # Set the running request's cancel Event; unknown or
         # finished ids are a silent no-op by design.
@@ -3431,18 +3504,22 @@ def handle(request, emit=None):
         # notifications/initialized and friends: accept silently.
         return None
     if method == "ping":
+        # Removed in 2026-07-28; legacy behaviour only.
+        if modern:
+            return make_error(req_id, -32601,
+                              "method_not_found: ping")
         return make_result(req_id, {})
     if method == "tools/list":
         listing = [{k: t[k] for k in ("name", "description",
                                       "inputSchema", "annotations",
                                       "outputSchema")}
                    for t in TOOLS]
-        return make_result(req_id, {"tools": listing})
+        return result_of({"tools": listing}, cacheable=True)
     if method == "tools/call":
         name = params.get("name")
         tool = TOOL_BY_NAME.get(name)
         if tool is None:
-            return make_result(req_id, {
+            return result_of({
                 "content": [{"type": "text",
                              "text": "unknown_tool: %s" % name}],
                 "isError": True})
@@ -3463,14 +3540,14 @@ def handle(request, emit=None):
                   "isError": is_error}
         if structured is not None:
             result["structuredContent"] = structured
-        return make_result(req_id, result)
+        return result_of(result)
     if method == "resources/list":
-        return make_result(req_id, {"resources": []})
+        return result_of({"resources": []}, cacheable=True)
     if method == "prompts/list":
         listing = [{k: p[k] for k in ("name", "description",
                                       "arguments")}
                    for p in PROMPTS]
-        return make_result(req_id, {"prompts": listing})
+        return result_of({"prompts": listing}, cacheable=True)
     if method == "prompts/get":
         name = params.get("name")
         prompt = PROMPT_BY_NAME.get(name)
@@ -3484,7 +3561,7 @@ def handle(request, emit=None):
                     req_id, -32602,
                     "missing_prompt_argument: %s" % spec["name"])
         text = prompt["render"](pargs)
-        return make_result(req_id, {
+        return result_of({
             "description": prompt["description"],
             "messages": [{"role": "user",
                           "content": {"type": "text", "text": text}}]})
@@ -3539,8 +3616,25 @@ def serve(instream, outstream):
         worker.join()
 
 
-def main():
-    log("serving on stdio (dir=%s)" % HERE)
+def main(argv=None):
+    global LEGACY_ENABLED
+    argv = list(sys.argv[1:] if argv is None else argv)
+    for arg in argv:
+        if arg == "--legacy":
+            LEGACY_ENABLED = True
+        elif arg in ("-h", "--help"):
+            sys.stderr.write(
+                "usage: mcp_server.py [--legacy]\n"
+                "  serve MCP 2026-07-28 on stdio; with --legacy, "
+                "also answer\n  past protocol versions "
+                "(2025-11-25 and earlier) in their own "
+                "behaviour\n")
+            return 0
+        else:
+            sys.stderr.write("unknown_argument: %s\n" % arg)
+            return 2
+    log("serving on stdio (dir=%s, protocol=%s, legacy=%s)"
+        % (HERE, PROTOCOL_VERSION, LEGACY_ENABLED))
     try:
         serve(sys.stdin, sys.stdout)
     except KeyboardInterrupt:

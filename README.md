@@ -7,8 +7,17 @@ directory you provide.
 `lwrap` gives an AI client isolated Linux "rooms" to work in: run commands,
 put and get files, and inspect a room without entering it. It is exposed
 over the Model Context Protocol (stdio, newline-delimited JSON-RPC 2.0,
-protocol 2024-11-05) by `mcp_server.py`, which is **Python stdlib only** —
-no MCP SDK required. Server version 2.2.0, 19 tools.
+protocol 2026-07-28) by `mcp_server.py`, which is **Python stdlib only** —
+no MCP SDK required. Server version 2.3.1, 19 tools.
+
+The server is dual-era: by default it speaks the modern
+2026-07-28 protocol only (per-request `_meta`, `server/discover`,
+`resultType`). Started with `--legacy`, it also answers a request
+for a past protocol version (2025-11-25 and earlier, the
+`initialize` handshake era) in that version's behaviour; without
+`--legacy`, a past-version request is refused by name
+(`UnsupportedProtocolVersionError`, -32022) listing the supported
+versions.
 
 The room launcher itself is a tiny generated sandbox: a builder
 (`sf_builder.py`) takes a spec (`spec_lwrap.json`) declaring a room's
@@ -28,6 +37,7 @@ validates it, generates C, and compiles a static, `-nostdlib` ELF
 ```sh
 python3 sf_builder.py spec_lwrap.json --outdir .   # builds ./lwrap (18,680 bytes)
 python3 mcp_server.py                              # serve MCP on stdio
+python3 mcp_server.py --legacy                     # + past protocol versions
 ```
 
 Client configuration:

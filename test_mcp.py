@@ -47,7 +47,8 @@ def check(name, ok, detail=""):
         failures.append(name)
 
 
-server = subprocess.Popen([sys.executable, os.path.join(HERE, "mcp_server.py")],
+server = subprocess.Popen([sys.executable, os.path.join(HERE, "mcp_server.py"),
+                           "--legacy"],
                           stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                           text=True)
 
@@ -87,16 +88,16 @@ check("handshake", res.get("serverInfo", {}).get("name") == "lwrap",
 check("capabilities", set((res.get("capabilities") or {}).keys())
       == {"tools", "prompts"}, json.dumps(res.get("capabilities")))
 
-# Version honesty: a client naming a newer protocol version is
-# negotiated down to the one version the server implements; the
-# newer version is never echoed back.
+# Dual-era with --legacy: a client naming a past protocol version
+# is answered in that version's behaviour (the version is echoed,
+# because it is actually being spoken).
 init2 = request("initialize", {"protocolVersion": "2025-06-18",
                                "capabilities": {},
                                "clientInfo": {"name": "test_mcp",
                                               "version": "0"}})
-check("version narrowed to 2024-11-05",
+check("legacy version answered as itself",
       (init2.get("result") or {}).get("protocolVersion")
-      == "2024-11-05",
+      == "2025-06-18",
       json.dumps((init2.get("result") or {}).get("protocolVersion")))
 server.stdin.write(json.dumps(
     {"jsonrpc": "2.0", "method": "notifications/initialized"}) + "\n")
@@ -108,6 +109,59 @@ check("tools/list metadata", all(
     and (t.get("outputSchema") or {}).get("type") == "object"
     for t in tools) and len(tools) == 19,
       "annotations+outputSchema on %d tools" % len(tools))
+# Modern era (2026-07-28): per-request _meta version, resultType,
+# serverInfo in _meta, cacheable list results, no ping.
+_modern = {"_meta": {"io.modelcontextprotocol/protocolVersion":
+                     "2026-07-28",
+                     "io.modelcontextprotocol/clientCapabilities": {}}}
+_disc = request("server/discover", _modern).get("result") or {}
+check("modern discover",
+      _disc.get("supportedVersions", [None])[0] == "2026-07-28"
+      and "2024-11-05" in _disc.get("supportedVersions", [])
+      and _disc.get("resultType") == "complete"
+      and _disc.get("ttlMs") == 3600000
+      and _disc.get("cacheScope") == "public",
+      json.dumps(_disc.get("supportedVersions")))
+_mtools = request("tools/list", _modern).get("result") or {}
+check("modern tools/list shape",
+      _mtools.get("resultType") == "complete"
+      and _mtools.get("ttlMs") == 3600000
+      and (_mtools.get("_meta") or {}).get(
+          "io.modelcontextprotocol/serverInfo", {}).get("name")
+      == "lwrap" and len(_mtools.get("tools", [])) == 19)
+check("modern ping removed",
+      (request("ping", _modern).get("error") or {}).get("code")
+      == -32601)
+_unk = request("tools/list",
+               {"_meta": {"io.modelcontextprotocol/protocolVersion":
+                          "1900-01-01"}})
+check("unknown version refused by name",
+      (_unk.get("error") or {}).get("code") == -32022
+      and (_unk.get("error") or {}).get("data", {}).get("requested")
+      == "1900-01-01")
+# Without --legacy, a past-version request is refused by name and
+# only the modern version is listed as supported.
+_gate = subprocess.Popen(
+    [sys.executable, os.path.join(HERE, "mcp_server.py")],
+    stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+_gate.stdin.write(json.dumps(
+    {"jsonrpc": "2.0", "id": 1, "method": "initialize",
+     "params": {"protocolVersion": "2024-11-05",
+                "capabilities": {},
+                "clientInfo": {"name": "test_mcp",
+                               "version": "0"}}}) + "\n")
+_gate.stdin.flush()
+_gres = json.loads(_gate.stdout.readline())
+_gate.stdin.close()
+_gate.wait()
+check("legacy off refuses past version",
+      (_gres.get("error") or {}).get("code") == -32022
+      and (_gres.get("error") or {}).get("data", {}).get("supported")
+      == ["2026-07-28"]
+      and (_gres.get("error") or {}).get("data", {}).get("requested")
+      == "2024-11-05",
+      json.dumps(_gres.get("error"))[:120])
+
 check("tools/list", sorted(t["name"] for t in tools)
       == ["lwrap_build", "lwrap_defrag", "lwrap_drop8", "lwrap_get",
           "lwrap_ls", "lwrap_mecab", "lwrap_put", "lwrap_query", "lwrap_read",
