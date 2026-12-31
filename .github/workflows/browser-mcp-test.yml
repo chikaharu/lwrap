@@ -1,0 +1,22 @@
+name: browser-mcp-test
+on:
+  push:
+    branches:
+      - "feat/browser-room-mcp"
+  pull_request:
+    branches:
+      - "%"
+permissions:
+  contents: read
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run browser MCP contract tests
+        run: python -m unittest -v test_browser_mcp.py
+      - name: Compile browser MCP server
+        run: python -m py_compile browser_mcp_server.py
