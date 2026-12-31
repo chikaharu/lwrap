@@ -146,3 +146,65 @@ suite passes and the b suffix is removed, the minor version also
 increments and the b number becomes the patch number; the patch
 is not reset to zero (for example `2.2.0b3` passing becomes the
 `2.3.3` release).
+
+## Browser MCP (optional, experimental)
+
+`browser_mcp_server.py` is a separate MCP server for a persistent Playwright
+browser. Run the server process **inside an lwrap room** so the browser,
+profile, and downloaded files remain in that room's filesystem boundary.
+It does not change the existing 19-tool lwrap server.
+
+### Room preparation
+
+The room rootfs must contain Python 3, Playwright, Chromium, and Chromium's
+Linux shared-library dependencies. Prepare those packages in the room image
+using the package manager for that image, then install:
+
+```sh
+python3 -m pip install playwright
+python3 -m playwright install chromium
+```
+
+Copy `browser_mcp_server.py` into the room, for example at
+`/opt/lwrap/browser_mcp_server.py`. The persistent browser profile defaults
+to `/work/browser-profile`; set `LWRAP_BROWSER_PROFILE` to another
+room-absolute path if needed. Keep the profile directory private because it
+contains login cookies and session state.
+
+### MCP client command
+
+Point a second MCP server entry at the lwrap executable and the prepared room:
+
+```json
+{
+  "mcpServers": {
+    "lwrap-browser": {
+      "command": "/path/to/lwrap",
+      "args": [
+        "--root", "/srv/lwrap/rooms/browser/rootfs",
+        "--", "python3", "/opt/lwrap/browser_mcp_server.py"
+      ]
+    }
+  }
+}
+```
+
+The executable and rootfs paths are host paths for the lwrap launcher. The
+Python script and its dependencies are paths inside the room rootfs.
+
+### Tools
+
+- `browser_open`, `browser_navigate`, `browser_inspect`,
+  `browser_screenshot`, `browser_close`
+- `webchat_send` fills a caller-supplied CSS selector and optionally presses
+  Enter; `webchat_receive` waits for the last visible matching element.
+  Service-specific selectors are intentionally not hard-coded because web
+  chat DOMs change independently.
+
+Only HTTP(S) URLs are accepted. Browser automation can still access network
+resources reachable from the room, so use a dedicated room and restrict its
+network at the host/firewall layer when the browser does not need broad access.
+The browser is headless by default. A visible remote desktop/login surface is
+not included in this first version; use a separately secured display/VNC layer
+if interactive login is required. Never copy a browser profile between users.
+
