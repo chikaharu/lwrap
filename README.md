@@ -155,7 +155,7 @@ through it, so a room with no shell still has one. The shell is
 written in LNK language as an edge program (`lsh.lnke`, compiled
 to the dispatch kernel `lsh.blnk`, 1,016 bytes; full-function
 kernel `lsh-full.blnk`, 1,960 bytes). The LNK binary is not an
-ELF binary: the ELF (`lsh.c` -> `lsh`, 26,504 bytes, musl dynamic, 31.2x smaller than the static glibc build) is only the
+ELF binary: the ELF (`lsh.c` -> `lsh`, 26,512 bytes, musl dynamic, 31.2x smaller than the static glibc build) is only the
 host-side engine carrier that the kernel connects to. Builtins, pipes,
 redirects, `&&`/`||`/`;`, `$VAR`, `~`, `<(...)` process
 substitution, external fallback. No python needed in the room.
@@ -170,7 +170,12 @@ verifies the LNKR5 header, and only then starts the demon; a bad
 header is the named refusal `residual boot-kernel-bad-header`.
 The carrier ELF is musl-dynamic and needs the musl loader in the
 room (Alpine-style rooms have it); a loader-less minimal rootfs
-needs the static build.
+needs the static build. The connection technology is the
+Counter-Carry Link: data stays still at its address, load/store
+carry only address + counter (`STORE`/`LOAD` in the demon), a
+stale counter is `residual stale-counter`, and a `.so` that
+carries its counter needs almost no driver description — one
+generic driver serves all.
 
 ## Branches
 

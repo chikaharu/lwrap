@@ -285,6 +285,38 @@ static void demon_handle(int fd){
                     vmem[i].generation=demon_generation;
                     fprintf(out,"OK %s generation=%ld bytes=%zu\n",
                             addr,demon_generation,strlen(data)); } }
+        } else if(!strncmp(line,"STORE ",6)){
+            /* Counter-Carry Link: store returns address+counter only */
+            char *sp=strchr(line+6,' ');
+            if(!sp){ fprintf(out,"residual bad-store\n"); }
+            else { *sp=0; const char *addr=line+6,*data=sp+1;
+                int i; for(i=0;i<VMEM_MAX;i++)
+                    if(!vmem[i].addr||!strcmp(vmem[i].addr,addr)) break;
+                if(i==VMEM_MAX){ fprintf(out,"residual vmem-full\n"); }
+                else { free(vmem[i].addr); free(vmem[i].data);
+                    vmem[i].addr=xstrdup(addr); vmem[i].data=xstrdup(data);
+                    vmem[i].generation=demon_generation;
+                    vmem[i].bytes=strlen(data);
+                    fprintf(out,"STORED %s counter=%ld bytes=%ld\n",
+                            addr,demon_generation,vmem[i].bytes); } }
+        } else if(!strncmp(line,"LOAD ",5)){
+            /* load by address+counter; stale counter is residual,
+               data itself does not move on a counter hit */
+            char *sp=strchr(line+5,' ');
+            long want=sp?atol(sp+1):-1;
+            if(sp) *sp=0;
+            const char *addr=line+5; int found=0;
+            for(int i=0;i<VMEM_MAX;i++)
+                if(vmem[i].addr&&!strcmp(vmem[i].addr,addr)){
+                    if(want>=0&&want!=vmem[i].generation)
+                        fprintf(out,"residual stale-counter %s counter=%ld want=%ld\n",
+                                addr,vmem[i].generation,want);
+                    else
+                        fprintf(out,"LOADED %s counter=%ld bytes=%ld data=%s\n",
+                                addr,vmem[i].generation,vmem[i].bytes,
+                                vmem[i].bytes<200?vmem[i].data:"<still>");
+                    found=1; break; }
+            if(!found) fprintf(out,"residual unknown-addr %s\n",addr);
         } else if(!strncmp(line,"GET ",4)){
             const char *addr=line+4; int found=0;
             for(int i=0;i<VMEM_MAX;i++)
