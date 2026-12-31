@@ -149,27 +149,25 @@ is not reset to zero (for example `2.2.0b3` passing becomes the
 
 ## Branches
 
-A simplified three-branch flow (after GitFlow, reduced):
+Simplified GitFlow: three lanes, no permanent feature layer.
 
-- `|` — released versions only, tagged. The depth-0 interface,
-  home itself; the branch is literally named `|` and is the
-  default branch. Everything
-  else is depth 1 or more: `dev`, `dev@<name>`,
-  `rele@<version>b`, `fix@<name>`.
-- `dev` — where discussion-warmed work lands first; integration
-  and verification happen here.
-- `rele@<version>b` — release preparation, cut fresh from `dev`
+- `%` — released versions only, tagged. The depth-0 interface,
+  home itself; the branch is literally named `%` and is the
+  default branch.
+- `@dev` — where content warmed up in Discussions first lands.
+  Integration and verification happen here.
+- `@<name>` — temporary work branches, cut from `@dev` when a
+  piece of work needs isolation, merged back and deleted. The
+  name carries its parent: `@` plus a short name.
+- `rele@<version>b` — release preparation, cut fresh from `@dev`
   for each release and deleted after merging. The name carries
   the candidate version (for example `rele@2.3.0b`); the
-  b-candidate test cycle runs here, then it merges to `main`
-  (tag) and back to `dev`. This lane exists because released
+  b-candidate test cycle runs here, then it merges to `%`
+  (tag) and back to `@dev`. This lane exists because released
   builds have failed to build before; releasability is checked
   here, on the exact tree that will be tagged, before anything
-  reaches `|`.
+  reaches `%`.
 - `fix@<short-name>` — hotfixes against the released version:
-  cut from `|`, merge back to both `|` (tag) and `dev`,
+  cut from `%`, merge back to both `%` (tag) and `@dev`,
   then deleted.
 
-There is no permanent feature layer. A large piece of work that
-needs isolation gets a temporary branch named `dev@<short-name>`,
-cut from `dev` and merged back to `dev` when verified.
