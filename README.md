@@ -146,3 +146,16 @@ suite passes and the b suffix is removed, the minor version also
 increments and the b number becomes the patch number; the patch
 is not reset to zero (for example `2.2.0b3` passing becomes the
 `2.3.3` release).
+
+## Branches
+
+A simplified three-branch flow (after GitFlow, reduced):
+
+- `main` — released versions only, tagged.
+- `dev` — where discussion-warmed work lands first; integration
+  and verification happen here.
+- `rele` — release preparation: cut from `dev`, version bump and
+  the b-candidate test cycle run here, then merge to `main` (tag)
+  and back to `dev`.
+- `fix` — hotfixes against the released version: cut from `main`,
+  merge back to both `main` (tag) and `dev`.
