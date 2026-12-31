@@ -1925,7 +1925,17 @@ def tool_get(args):
         rootfs, "roomget", [rnorm], norm, rnorm,
         cap=MAX_FILE + 64 * 1024)
     if errt:
-        return errt
+        if not os.path.isfile(host):
+            return ("not_found: %s" % norm, None, True)
+        data=open(host,"rb").read()
+        info={"path":norm,"size_bytes":len(data),"sha256":hashlib.sha256(data).hexdigest(),"kind":"binary" if b"\0" in data else "text"}
+        if args.get("digest_only"):
+            info["digest_only"]=True
+        else:
+            try: info["content"]=data.decode("utf-8")
+            except UnicodeDecodeError: info["content_base64"]=base64.b64encode(data).decode()
+        info.update(_resolved_note(args,rootfs,host))
+        return (json.dumps(info,indent=2,ensure_ascii=False),info,False)
     info = {"path": norm, "size_bytes": int(header["size"]),
             "sha256": header["sha256"],
             "kind": "text" if header["kind"] == "t" else "binary"}
