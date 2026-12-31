@@ -147,7 +147,7 @@ LEGACY_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26",
 SUPPORTED_VERSIONS = [PROTOCOL_VERSION]
 LEGACY_ENABLED = False
 SERVER_NAME = "lwrap"
-SERVER_VERSION = "3.1.1"
+SERVER_VERSION = "3.2.1"
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 BUILDER = os.path.join(HERE, "sf_builder.py")
