@@ -143,5 +143,6 @@ Semantic versioning: major for breaking changes, minor for
 backward-compatible features, patch for small fixes. Patch
 candidates iterate as `b1`, `b2`, `b3`, ...; when the full test
 suite passes and the b suffix is removed, the minor version also
-increments and the b number becomes the patch number (for example
-`2.2.0b3` passing becomes the `2.3.3` release).
+increments and the b number becomes the patch number; the patch
+is not reset to zero (for example `2.2.0b3` passing becomes the
+`2.3.3` release).
