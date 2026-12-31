@@ -643,8 +643,55 @@ def tool_run(args):
         argv.append("--pid")
     if args.get("proc", False):
         argv.append("--proc")
-    if args.get("net", False):
+    # Network default reversed (2026-12-31): host network is the
+    # default, local-only namespace is opt-in (net=true or "local").
+    # Host mode also carries the host proxy environment into the room
+    # (the ELF installs a minimal env, so without this the room is
+    # effectively local-only: DNS/egress fail). LWRAP_NET_ENV=0
+    # restores the old minimal-env behaviour.
+    _net = args.get("net", False)
+    _local = _net is True or str(_net).lower() in ("local", "isolated")
+    if _local:
         argv.append("--net")
+    elif os.environ.get("LWRAP_NET_ENV", "1") != "0":
+        _proxy = ["%s=%s" % (k, os.environ[k]) for k in
+                  ("http_proxy", "https_proxy", "HTTP_PROXY",
+                   "HTTPS_PROXY", "all_proxy", "ALL_PROXY",
+                   "no_proxy", "NO_PROXY") if os.environ.get(k)]
+        if _proxy:
+            command = ["/usr/bin/env"] + _proxy + [str(c) for c in command]
+        # Carry the host CA bundle (egress proxy TLS) into the room.
+        try:
+            _ca = os.environ.get("SSL_CERT_FILE")
+            if _ca and os.path.isfile(_ca):
+                _dst = os.path.join(rootfs, "etc", "ssl", "host-ca.pem")
+                os.makedirs(os.path.dirname(_dst), exist_ok=True)
+                if not os.path.exists(_dst) or \
+                        open(_dst, "rb").read() != open(_ca, "rb").read():
+                    import shutil as _sh2
+                    _sh2.copyfile(_ca, _dst)
+                if _proxy:
+                    command = ["/usr/bin/env",
+                               "SSL_CERT_FILE=/etc/ssl/host-ca.pem",
+                               "REQUESTS_CA_BUNDLE=/etc/ssl/host-ca.pem",
+                               "CURL_CA_BUNDLE=/etc/ssl/host-ca.pem",
+                               "GIT_SSL_CAINFO=/etc/ssl/host-ca.pem",
+                               "NODE_EXTRA_CA_CERTS=/etc/ssl/host-ca.pem",
+                               ] + command[1:]
+        except Exception:
+            pass
+        # Carry host /etc/hosts entries (proxy hostname) into the room.
+        try:
+            _hosts = os.path.join(rootfs, "etc", "hosts")
+            _cur = open(_hosts).read() if os.path.exists(_hosts) else ""
+            _add = [ln for ln in open("/etc/hosts")
+                    if ln.strip() and not ln.startswith("#")
+                    and ln.split()[-1] not in _cur]
+            if _add:
+                with open(_hosts, "a") as f:
+                    f.writelines(_add)
+        except Exception:
+            pass
     if args.get("cpus"):
         argv += ["--cpus", str(args["cpus"])]
     for d in devices or []:
@@ -2422,10 +2469,14 @@ TOOLS = [
                          "description": "Mount a fresh /proc (default "
                                         "false; some hosts refuse it)."},
                 "net": {"type": "boolean",
-                        "description": "New network namespace: the "
-                                       "room has only loopback (up) "
-                                       "and cannot see the host's "
-                                       "interfaces (default false)."},
+                        "description": "Network mode. Default is the "
+                                       "host network (shared "
+                                       "interfaces plus host proxy "
+                                       "environment carried in). "
+                                       "true or \"local\" gives a new "
+                                       "network namespace: only "
+                                       "loopback (up), no host "
+                                       "interfaces."},
                 "cpus": {"type": "string",
                          "description": "Pin the command to these "
                                         "CPUs, e.g. \"0\", \"0-1\", "
