@@ -1730,7 +1730,56 @@ def tool_replay(args):
     wall = round(_time.time() - t0, 3)
     failed = [r["shard"] for r in results
               if r["error"] or r["exit_code"] not in (0, None)]
+
+    # Remodel (2026-12-31, lined): shard results are generations,
+    # never overwritten in place. Each replay appends replay_history.tsv
+    # beside the script, copies shard_N.tsv to shard_N.gen<G>.tsv, and
+    # rebuilds replay.blnk (LNKR5 instance-image manifest).
+    # LWRAP_REPLAY_LEDGER=0 restores the pre-remodel behaviour.
+    ledger = None
+    if not failed and os.environ.get("LWRAP_REPLAY_LEDGER", "1") != "0":
+        try:
+            import hashlib as _hl, json as _json, shutil as _sh
+            import struct as _st
+            rootfs, _err = resolve_alias(str(room), "rootfs")
+            base = os.path.join(rootfs, os.path.dirname(script).lstrip("/"))
+            hist = os.path.join(base, "replay_history.tsv")
+            gen = (sum(1 for _ in open(hist)) if os.path.exists(hist) else 1)
+            fps = []
+            for i in range(shards):
+                src = os.path.join(base, "shard_%d.tsv" % i)
+                dst = os.path.join(base, "shard_%d.gen%d.tsv" % (i, gen))
+                _sh.copyfile(src, dst)
+                fps.append(_hl.sha256(open(dst, "rb").read()).hexdigest()[:16])
+            new = not os.path.exists(hist)
+            with open(hist, "a") as f:
+                if new:
+                    f.write("gen\ttime\tnote\tshard_fps\n")
+                f.write("%d\t%s\treplay\t%s\n" % (
+                    gen, _time.strftime("%Y-%m-%d %H:%M:%S"), ",".join(fps)))
+            def _fp(p):
+                return _hl.sha256(open(p, "rb").read()).hexdigest()[:16]
+            manifest = {"kind": "replay-instance-image",
+                        "script": _fp(os.path.join(base, os.path.basename(script))),
+                        "generation": gen, "shards": fps,
+                        "history": _fp(hist)}
+            inp = args.get("input") or "/work/replay-house/classified_week.tsv"
+            ipath = os.path.join(rootfs, str(inp).lstrip("/"))
+            if os.path.exists(ipath):
+                manifest["input"] = _fp(ipath)
+            payload = _json.dumps(manifest, sort_keys=True).encode()
+            blob = (b"LNKR5" + bytes([1, len(manifest)])
+                    + _st.pack("<I", len(payload)) + payload)
+            blob += _hl.sha256(blob).digest()[:8]
+            with open(os.path.join(base, "replay.blnk"), "wb") as f:
+                f.write(blob)
+            ledger = {"generation": gen, "shard_fps": fps,
+                      "blnk_bytes": len(blob),
+                      "blnk_fp": _hl.sha256(blob).hexdigest()[:16]}
+        except Exception as e:
+            ledger = {"error": str(e)}
     info = {"room": room, "script": script, "shards": shards,
+            "ledger": ledger,
             "wall_sec": wall, "failed_shards": failed,
             "results": results}
     lines = ["replay room=%s shards=%d wall=%.3fs failed=%s"
@@ -1739,6 +1788,10 @@ def tool_replay(args):
         lines.append("shard %d rc=%s retried=%s %s" % (
             r["shard"], r["exit_code"], r["retried"],
             (r["stdout"] or "").strip()))
+    if ledger and "generation" in ledger:
+        lines.append("replay-ledger bound: gen=%d blnk=%dB fp=%s"
+                     % (ledger["generation"], ledger["blnk_bytes"],
+                        ledger["blnk_fp"]))
     return ("\n".join(lines), info, bool(failed))
 
 
@@ -3150,7 +3203,7 @@ _TOOL_META = {
                 ["mode", "engine", "tokens", "token_count",
                  "keywords", "keyword_count", "distinct"])),
     "lwrap_replay": (
-        _ann("Parallel replay instances in a room", False, False, True),
+        _ann("Parallel replay instances in a room", False, False, False),
         _schema({"room": "string", "script": "string",
                  "shards": "integer", "wall_sec": "number",
                  "failed_shards": "array", "results": "array"},
